@@ -15,6 +15,7 @@ import { Coverage } from "./ShotCharts.jsx";
 // Team bundle shapes:
 //   rotation { games, scheduled, players: [{ name, gp, starts, mpg, shifts, avgShift, firstIn, plus, mins: [% per minute] }] }
 //   onOff    [{ name, gp, minOn, minOff, offOn, defOn, offOff, defOff, netOn, netOff, offDiff, defDiff, netDiff, plusMinus }]
+//   lineups  [{ id, players: [name ×5], name: "A / B / C / D / E", gp, min, off, def, net, plus }] — top 20 by minutes, 5+ min
 // ---------------------------------------------------------------------------
 
 const firstName = (n) => String(n).trim().split(" ")[0];
@@ -249,6 +250,60 @@ export function OnOffChart({ onOff, games, scheduled, playerHref, onGo }) {
       <p style={{ fontSize: 11, color: C.MUTE, margin: "10px 2px 0", lineHeight: 1.5 }}>
         On/off is noisy over a college season and tangled with who a player shares the floor with; read big gaps as a
         hint, not a verdict. Players under {Math.max(40, games * 4)} minutes on the floor are left out.
+      </p>
+    </Section>
+  );
+}
+
+// ----- lineups ------------------------------------------------------------------
+
+export function LineupsChart({ lineups, games, scheduled }) {
+  const [view, setView] = useState("used");
+  const list = (lineups || []).filter((l) => l.net != null);
+  if (!list.length) return null;
+  // Net rating over a handful of minutes is noise: ranking by it needs a
+  // minute a game covered (10 at least).
+  const MIN_RANKED = Math.max(10, games);
+  const ranked = list.filter((l) => l.min >= MIN_RANKED);
+  const rows = view === "net" && ranked.length > 1 ? ranked.slice().sort((a, b) => b.net - a.net).slice(0, 10) : list.slice(0, 8);
+  const maxAbsNet = Math.max(1, ...rows.map((l) => Math.abs(l.net)));
+  const options = [{ key: "used", label: "Most used" }];
+  if (ranked.length > 1) options.push({ key: "net", label: "By net rating" });
+  return (
+    <Section boxed title="Lineups" hint="five-man units · net = points per 100 possessions">
+      <Coverage games={games} of={scheduled}>
+        Every five that shared the floor, rebuilt from play-by-play substitutions.
+      </Coverage>
+      {options.length > 1 && (
+        <div style={{ marginBottom: 6 }}>
+          <Pills options={options} value={view} onChange={setView} />
+        </div>
+      )}
+      {rows.map((l, i) => {
+        const w = Math.min(50, (Math.abs(l.net) / maxAbsNet) * 50);
+        const good = l.net >= 0;
+        return (
+          <div key={l.id} className="lineup-row" title={l.players.join(", ")} style={{ display: "grid", gridTemplateColumns: "22px minmax(0, 1fr) 62px minmax(70px, 130px)", gap: 12, alignItems: "center", padding: "11px 0", borderBottom: i < rows.length - 1 ? `1px solid ${C.LINE}55` : "none" }}>
+            <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, color: C.MUTE, fontSize: 13 }}>{i + 1}</span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 13, lineHeight: 1.35, overflowWrap: "anywhere" }}>{l.name}</div>
+              <div style={{ fontSize: 11, color: C.MUTE }}>
+                {l.min} min · {l.gp} GP · OFF {l.off} / DEF {l.def} · {signed(l.plus)}
+              </div>
+            </div>
+            <div style={{ textAlign: "right", fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 18, color: good ? C.GOOD : C.BAD }}>{signed(l.net)}</div>
+            <div style={{ position: "relative", height: 8, background: C.PANEL_2, borderRadius: 6 }}>
+              <div style={{ position: "absolute", left: "50%", top: 0, bottom: 0, width: 1, background: C.MUTE, opacity: 0.5 }} />
+              <div style={{ position: "absolute", top: 0, bottom: 0, borderRadius: 6, background: good ? C.GOOD : C.BAD, left: good ? "50%" : `${50 - w}%`, width: `${w}%` }} />
+            </div>
+          </div>
+        );
+      })}
+      <p style={{ fontSize: 11, color: C.MUTE, margin: "10px 2px 0", lineHeight: 1.5 }}>
+        {view === "net" && ranked.length > 1
+          ? `Fives with at least ${MIN_RANKED} minutes together, best to worst.`
+          : "The fives that played the most minutes together."}{" "}
+        Possessions are estimated from each game's pace; small samples swing hard.
       </p>
     </Section>
   );

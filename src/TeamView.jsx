@@ -3,7 +3,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, Refere
 import { C, FONT_DISPLAY } from "./palette";
 import TeamBadge, { teamInk } from "./TeamBadge.jsx";
 import { TeamShots, AssistNetwork } from "./ShotCharts.jsx";
-import { RotationChart, OnOffChart } from "./FloorCharts.jsx";
+import { RotationChart, OnOffChart, LineupsChart } from "./FloorCharts.jsx";
 import { Section, Go, SortTable, Tile, Tiles, RankChip, dash, one, pct, signed, shortDate, ordinal } from "./ui.jsx";
 
 // ---------------------------------------------------------------------------
@@ -51,6 +51,7 @@ export default function TeamView({ G, team, league, bundle, pathFor, onGo }) {
       <TeamShots team={team} shots={bundle.shots} avg={league.shotAvg} />
       <AssistNetwork assists={bundle.assists} roster={roster} team={team} women={G.key === "women"} />
       <OnOffChart onOff={bundle.onOff} games={bundle.onOffGames || 0} scheduled={bundle.rotation ? bundle.rotation.scheduled : 0} playerHref={playerHrefByName} onGo={onGo} />
+      <LineupsChart lineups={bundle.lineups} games={bundle.onOffGames || 0} scheduled={bundle.rotation ? bundle.rotation.scheduled : 0} />
       <RotationChart rotation={bundle.rotation} women={G.key === "women"} playerHref={playerHrefByName} onGo={onGo} />
 
       {upcoming.length > 0 && <Upcoming upcoming={upcoming} byId={byId} pathFor={pathFor} onGo={onGo} />}

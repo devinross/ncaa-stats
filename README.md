@@ -71,7 +71,15 @@ A team-game counts only if its lineup stays at five and the minutes it implies
 are within 5% of the box score's (the typical gap is 0.2%); about 94% of men's
 and 99% of women's team-games pass. On/off is points scored and allowed per 100
 possessions with a player on the floor vs off it, with possessions estimated
-from each game's pace, since the feed doesn't mark them.
+from each game's pace, since the feed doesn't mark them. Lineups come from the
+same stints: every five-man unit's minutes and net rating, the team's 20
+most-used fives with 5+ minutes kept in its file.
+
+### Sitemap
+
+`npm run build` runs `scripts/sitemap.mjs` after Vite, which writes
+`dist/sitemap.xml` (league, team and player pages for every season in
+`public/data`) and a `dist/robots.txt` pointing at it.
 
 ncaa.com box scores don't carry a player id (the `id` is the jersey number), so
 players are identified by team + name.

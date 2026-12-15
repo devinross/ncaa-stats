@@ -577,6 +577,7 @@ async function run(genderKey) {
   for (const t of teams) {
     const P = new Map(); // name -> { gp, sec, pf, pa, poss, grid: seconds per regulation minute }
     const T = { sec: 0, pf: 0, pa: 0, poss: 0 };
+    const L = new Map(); // sorted five -> { five, sec, pf, pa, poss, games:Set }
     let games = 0;
     for (const g of teamGames.get(t.id)) {
       const r = g.t && g.o ? stintsOf(g.id) : null;
@@ -589,6 +590,12 @@ async function run(genderKey) {
       for (const [a, b, five, pf, pa] of mine.stints) {
         const dur = b - a;
         T.sec += dur; T.pf += pf; T.pa += pa; T.poss += dur * rate;
+        if (five.length === 5 && dur > 0) {
+          const key = [...five].sort().join("|");
+          let l = L.get(key);
+          if (!l) L.set(key, (l = { five: key.split("|"), sec: 0, pf: 0, pa: 0, poss: 0, games: new Set() }));
+          l.sec += dur; l.pf += pf; l.pa += pa; l.poss += dur * rate; l.games.add(g.id);
+        }
         for (const n of five) {
           let e = P.get(n);
           if (!e) P.set(n, (e = { gp: 0, sec: 0, pf: 0, pa: 0, poss: 0, grid: new Array(REG_MIN).fill(0) }));
@@ -666,7 +673,33 @@ async function run(genderKey) {
           })
           .sort((a, b) => b.minOn - a.minOn)
       : null;
-    floorBy.set(t.id, { rotation, onOff, onOffGames: games });
+    // Five-man units, named by surname (first initial added where two share one).
+    const surname = (n) => n.trim().split(/\s+/).slice(-1)[0];
+    const surnameCount = new Map();
+    for (const { name } of players) surnameCount.set(surname(name), (surnameCount.get(surname(name)) || 0) + 1);
+    const short = (n) => (surnameCount.get(surname(n)) > 1 ? `${n.trim()[0]}. ${surname(n)}` : surname(n));
+    const order = new Map(players.slice().sort((a, b) => b.sec - a.sec).map((e, i) => [e.name, i]));
+    const lineups = games
+      ? [...L.values()]
+          .filter((l) => l.sec >= 5 * 60)
+          .sort((a, b) => b.sec - a.sec)
+          .slice(0, 20)
+          .map((l) => {
+            const five = l.five.slice().sort((a, b) => (order.get(a) ?? 99) - (order.get(b) ?? 99));
+            const off = per100(l.pf, l.poss), def = per100(l.pa, l.poss);
+            return {
+              id: l.five.join("|"),
+              players: five,
+              name: five.map(short).join(" / "),
+              gp: l.games.size,
+              min: r1(l.sec / 60),
+              off, def,
+              net: off != null && def != null ? r1(off - def) : null,
+              plus: l.pf - l.pa,
+            };
+          })
+      : null;
+    floorBy.set(t.id, { rotation, onOff, onOffGames: games, lineups });
   }
 
   // D1 ranks for every rated number (1 = best).
