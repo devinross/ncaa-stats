@@ -7,12 +7,38 @@
   "headers": [
     {
       "source": "/assets/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     },
     {
       "source": "/data/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
     }
   ],
-  "rewrites": [{ "source": "/((?!data/|assets/).*)", "destination": "/" }]
+  "rewrites": [
+    {
+      "source": "/og/(.*)\\.png",
+      "destination": "/api/og?p=$1"
+    },
+    {
+      "source": "/((?!data/|assets/|api/|og/).*)",
+      "destination": "/"
+    }
+  ],
+  "functions": {
+    "api/og.js": {
+      "includeFiles": "{public/data/**,public/logos/**,public/brand/**,scripts/fonts/**}",
+      "memory": 1024,
+      "maxDuration": 15
+    }
+  }
 }

@@ -8,9 +8,11 @@
     "dev": "vite",
     "build": "vite build && node scripts/prerender.mjs && node scripts/sitemap.mjs",
     "refresh": "npm run fetch && npm run build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "og": "node scripts/build-og.mjs"
   },
   "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "recharts": "^2.12.7"

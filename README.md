@@ -81,7 +81,19 @@ most-used fives with 5+ minutes kept in its file.
 league, team and player page, each with its own title, description, canonical
 and JSON-LD (from `src/pageMeta.js`, which the app also uses on client-side
 navigation) and a plain-HTML summary of the page's numbers that React replaces
-on mount. Same approach as the NBA site, without per-page share images.
+on mount. Same approach as the NBA site.
+
+### Share images
+
+Every page's `og:image` is its own 1200x630 card (team logo on its color disc,
+the name, the key numbers), drawn with the NBA site's renderer
+(`scripts/og-cards.mjs`, resvg). Unlike the NBA site, cards aren't written at
+build time: at ~10,700 cards and a nightly deploy that's ~570 MB per deploy.
+Instead `/og/<page>.png` is rewritten to `api/og.js`, which draws the card on
+first request from the deployment's own data, and the CDN caches it. The page's
+URL carries `?v=<hash of the card's contents>` (`scripts/og-spec.mjs`, shared
+by both), so a card is redrawn only when its numbers change. `public/og.png` is
+the site-wide fallback (`npm run og` redraws it).
 
 ### Sitemap
 

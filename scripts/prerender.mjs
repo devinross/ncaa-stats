@@ -17,9 +17,13 @@
 //   * JSON-LD describing what the page is (SportsTeam / Person / Dataset) plus
 //     a breadcrumb trail.
 //
-// Same approach as the NBA site's scripts/prerender.mjs, minus the per-page
-// share images. Runs as part of `npm run build`, after `vite build` and before
-// scripts/sitemap.mjs.
+//   * an og:image pointing at its own 1200x630 share card, the image
+//     Messages, Slack, X and the rest show when someone shares the link. The
+//     card is drawn on first request by api/og.js (see scripts/og-spec.mjs for
+//     why it isn't a static file); the URL carries a hash of what's on it.
+//
+// Same approach as the NBA site's scripts/prerender.mjs. Runs as part of
+// `npm run build`, after `vite build` and before scripts/sitemap.mjs.
 // ---------------------------------------------------------------------------
 
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -30,6 +34,7 @@ import { GENDERS, seasonLabel } from "../src/league.js";
 import { buildPath } from "../src/routes.js";
 import { pageMeta, positionLabel, SITE_URL } from "../src/pageMeta.js";
 import { SITE } from "../src/config.js";
+import { cardSpec, ogImageUrl } from "./og-spec.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const distDir = resolve(root, "dist");
@@ -273,6 +278,11 @@ function jsonLd({ team, player, p }) {
   return { "@context": "https://schema.org", "@graph": [organization, main, ...(team ? [breadcrumbs(crumbs)] : [])] };
 }
 
+// --- share cards -------------------------------------------------------------------
+
+const ogFor = (p, team, player) =>
+  ogImageUrl(p, cardSpec({ gender, season, archive: isArchive, league, team, player }));
+
 // --- assembling a page ---------------------------------------------------------
 
 function replaceOnce(html, pattern, replacement, what) {
@@ -283,7 +293,7 @@ function replaceOnce(html, pattern, replacement, what) {
   return html.replace(pattern, () => replacement);
 }
 
-function buildPage({ p, team, player, shell }) {
+function buildPage({ p, team, player, shell, ogImage }) {
   const meta = pageMeta({ gender, season, archive: isArchive, team, player, path: p });
   let html = template;
   html = replaceOnce(html, /<title>[\s\S]*?<\/title>/, `<title>${esc(meta.title)}</title>`, "<title>");
@@ -292,6 +302,9 @@ function buildPage({ p, team, player, shell }) {
   html = replaceOnce(html, /<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${esc(meta.ogTitle)}" />`, "og:title");
   html = replaceOnce(html, /<meta\s+property="og:description"[\s\S]*?\/>/, `<meta property="og:description" content="${esc(meta.description)}" />`, "og:description");
   html = replaceOnce(html, /<meta property="og:url"[^>]*>/, `<meta property="og:url" content="${meta.canonical}" />`, "og:url");
+  html = replaceOnce(html, /<meta property="og:image" [^>]*>/, `<meta property="og:image" content="${ogImage}" />`, "og:image");
+  html = replaceOnce(html, /<meta\s+property="og:image:alt"[\s\S]*?\/>/, `<meta property="og:image:alt" content="${esc(meta.ogTitle)}" />`, "og:image:alt");
+  html = replaceOnce(html, /<meta name="twitter:image"[^>]*>/, `<meta name="twitter:image" content="${ogImage}" />`, "twitter:image");
   html = replaceOnce(
     html,
     /<div id="root"><\/div>/,
@@ -326,20 +339,19 @@ function renderSeason(g, year) {
   updatedHuman = humanDate(updatedISO);
 
   const lp = leaguePath();
-  const leagueHtml = buildPage({ p: lp, shell: leagueShell() });
-  writePage(lp, leagueHtml);
+  writePage(lp, buildPage({ p: lp, shell: leagueShell(), ogImage: ogFor(lp) }));
   // "/" is the men's league page; its canonical is "/" either way.
-  if (g === "men" && !isArchive) writePage("/", leagueHtml);
+  if (g === "men" && !isArchive) writePage("/", buildPage({ p: "/", shell: leagueShell(), ogImage: ogFor("/") }));
 
   for (const team of league.teams) {
     const file = resolve(dir, "teams", `${team.id}.json`);
     const bundle = existsSync(file) ? readJson(file) : {};
     const tp = teamPath(team);
-    writePage(tp, buildPage({ p: tp, team, shell: teamShell(team, bundle) }));
+    writePage(tp, buildPage({ p: tp, team, shell: teamShell(team, bundle), ogImage: ogFor(tp, team) }));
     for (const player of bundle.roster || []) {
       if (!player.slug) continue;
       const pp = playerPath(team, player.slug);
-      writePage(pp, buildPage({ p: pp, team, player, shell: playerShell(team, player) }));
+      writePage(pp, buildPage({ p: pp, team, player, shell: playerShell(team, player), ogImage: ogFor(pp, team, player) }));
     }
   }
 }
