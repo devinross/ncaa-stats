@@ -493,9 +493,11 @@ async function run(genderKey) {
     return readCache.get(id);
   };
   const shotsBy = new Map();
+  const shotGp = new Map();
   const leagueShots = blankShots();
   for (const t of teams) {
     const S = { games: 0, defGames: 0, of: teamGames.get(t.id).filter((g) => g.t).length, off: blankShots(), def: blankShots(), players: {} };
+    const pgp = new Map(); // player -> covered games played, the denominator for per-game shot rates
     const A = { games: 0, links: new Map() };
     for (const g of teamGames.get(t.id)) {
       const r = readOf(g.id);
@@ -504,6 +506,8 @@ async function run(genderKey) {
       const theirs = r.teams[g.opp];
       if (mine) {
         S.games++;
+        const bt = boxes.get(g.id).teams.find((x) => x.seo === t.id);
+        for (const bp of (bt && bt.players) || []) if (bp.min > 0 || bp.fga > 0) pgp.set(bp.name, (pgp.get(bp.name) || 0) + 1);
         for (const [name, p] of Object.entries(mine.players)) {
           addShots(S.off, p);
           addShots((S.players[name] = S.players[name] || blankShots()), p);
@@ -556,6 +560,7 @@ async function run(genderKey) {
         })()
       : null;
     shotsBy.set(t.id, { shots: S, assists: { games: A.games, scheduled: S.of, web } });
+    shotGp.set(t.id, pgp);
   }
 
   // D1 ranks for every rated number (1 = best).
@@ -617,6 +622,38 @@ async function run(genderKey) {
       .sort((a, b) => b.value - a.value)
       .slice(0, 10),
   }));
+
+  // Shot profile leaders, from play-by-play. Same pool as the leaders above,
+  // plus at least 5 games covered; rates are per covered game.
+  const shotPool = [];
+  for (const { p, t } of pool) {
+    const z = shotsBy.get(t.id).shots.players[p.name];
+    const gp = shotGp.get(t.id).get(p.name) || 0;
+    if (z && gp >= 5) shotPool.push({ p, t, z, gp });
+  }
+  const fga = (z) => z.rim[1] + z.mid[1] + z.three[1];
+  const shotCats = [
+    ["rimM", "Rim makes", false, ({ z, gp }) => z.rim[0] / gp, ({ z }) => `${z.rim[0]}/${z.rim[1]}`],
+    ["rimPct", "Rim FG%", true, ({ z, gp }) => (z.rim[1] >= 3 * gp ? z.rim[0] / z.rim[1] : null), ({ z }) => `${z.rim[0]}/${z.rim[1]}`],
+    ["dunk", "Dunks", false, ({ z, gp }) => z.dunk[0] / gp, ({ z }) => `${z.dunk[0]} dunks`],
+    ["rimShare", "Rim rate", true, ({ z, gp }) => (fga(z) >= 6 * gp ? z.rim[1] / fga(z) : null), ({ z }) => `${z.rim[1]} of ${fga(z)} FGA`],
+    ["midM", "Mid-range makes", false, ({ z, gp }) => z.mid[0] / gp, ({ z }) => `${z.mid[0]}/${z.mid[1]}`],
+    ["midPct", "Mid-range FG%", true, ({ z, gp }) => (z.mid[1] >= 2 * gp ? z.mid[0] / z.mid[1] : null), ({ z }) => `${z.mid[0]}/${z.mid[1]}`],
+  ];
+  const shotLeaders = shotCats
+    .map(([key, label, isPct, val, detail]) => ({
+      key,
+      label,
+      pct: isPct,
+      rows: shotPool
+        .map((x) => ({ name: x.p.name, slug: x.p.slug, team: x.t.id, value: val(x), detail: detail(x) }))
+        .filter((r) => r.value != null)
+        .sort((a, b) => b.value - a.value)
+        .slice(0, 10)
+        .map((r) => ({ ...r, value: isPct ? r3(r.value) : r1(r.value) })),
+    }))
+    // A kind the feed hardly records for this league (dunks, in women's games) isn't a leaderboard.
+    .filter((c) => c.rows.length && c.rows[0].value >= (c.pct ? 0 : 0.3));
 
   // Scoreboard window for the league page: a week back, three days ahead.
   const recordOf = new Map(teams.map((t) => [t.id, `${t.w}-${t.l}`]));
@@ -684,6 +721,7 @@ async function run(genderKey) {
     standings,
     ap,
     leaders,
+    shotLeaders,
     scoreboard,
     opponents: Object.fromEntries([...info.values()].filter((t) => !d1Seo.has(t.seo)).map((t) => [t.seo, t.short])),
   });

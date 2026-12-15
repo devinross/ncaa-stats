@@ -41,7 +41,18 @@ export default function LeagueView({ G, league, pathFor, onGo }) {
       <Scoreboard games={league.scoreboard} byId={byId} teamHref={teamHref} onGo={onGo} />
       <div className="split-2" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.25fr)", gap: 28, alignItems: "start" }}>
         <TopTwentyFive ap={league.ap} byId={byId} teamHref={teamHref} onGo={onGo} />
-        <Leaders leaders={league.leaders} byId={byId} playerHref={playerHref} onGo={onGo} />
+        <div>
+          <Leaders leaders={league.leaders} byId={byId} playerHref={playerHref} onGo={onGo} />
+          <Leaders
+            title="Shot profile leaders"
+            hint="from play-by-play · per game covered · min. 70% of team games"
+            initial="rimM"
+            leaders={league.shotLeaders}
+            byId={byId}
+            playerHref={playerHref}
+            onGo={onGo}
+          />
+        </div>
       </div>
       <RatingsChart teams={rated} onGo={onGo} teamHref={teamHref} G={G} />
       <PowerTable teams={league.teams} shotAvg={league.shotAvg} teamHref={teamHref} onGo={onGo} />
@@ -204,14 +215,14 @@ function TopTwentyFive({ ap, byId, teamHref, onGo }) {
 
 // ----- leaders ----------------------------------------------------------------
 
-function Leaders({ leaders, byId, playerHref, onGo }) {
-  const [cat, setCat] = useState("pts");
+function Leaders({ leaders, byId, playerHref, onGo, title = "Leaders", hint = "per game · min. 70% of team games", initial = "pts" }) {
+  const [cat, setCat] = useState(initial);
   if (!leaders || !leaders.length) return null;
   const active = leaders.find((l) => l.key === cat) || leaders[0];
-  const isPct = active.key === "ts";
+  const isPct = active.pct || active.key === "ts";
   const max = Math.max(...active.rows.map((r) => r.value), 0.0001);
   return (
-    <Section title="Leaders" hint="per game · min. 70% of team games">
+    <Section title={title} hint={hint}>
       <div style={{ marginBottom: 12 }}>
         <Pills value={cat} onChange={setCat} options={leaders.map((l) => ({ key: l.key, label: l.label.replace("3-pointers made", "3PM").replace("True shooting %", "TS%") }))} />
       </div>
@@ -226,7 +237,10 @@ function Leaders({ leaders, byId, playerHref, onGo }) {
                 <Go href={playerHref(r.team, r.slug)} onGo={onGo} style={{ ...clip, display: "block", fontSize: 14, fontWeight: 600 }}>
                   {r.name}
                 </Go>
-                <div style={{ ...clip, fontSize: 11, color: C.MUTE }}>{t ? t.name : r.team}</div>
+                <div style={{ ...clip, fontSize: 11, color: C.MUTE }}>
+                  {t ? t.name : r.team}
+                  {r.detail ? ` · ${r.detail}` : ""}
+                </div>
               </div>
               <div style={{ height: 8, background: C.PANEL_2, borderRadius: 99, overflow: "hidden" }}>
                 <div style={{ width: `${(r.value / max) * 100}%`, height: "100%", background: t ? teamInk(t) : C.BRAND, borderRadius: 99 }} />
