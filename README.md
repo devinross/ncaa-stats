@@ -63,6 +63,16 @@ women's assist network. Every team-game is checked against its box score
 (attempts, makes, threes, assists within 2) and left out if it doesn't match;
 each chart says how many games it covers.
 
+### Rotations and on/off
+
+Who was on the floor is rebuilt from play-by-play: the box score's starters,
+then every "Subbing in / Subbing out" row (`readStints` in `scripts/pbp.mjs`).
+A team-game counts only if its lineup stays at five and the minutes it implies
+are within 5% of the box score's (the typical gap is 0.2%); about 94% of men's
+and 99% of women's team-games pass. On/off is points scored and allowed per 100
+possessions with a player on the floor vs off it, with possessions estimated
+from each game's pace, since the feed doesn't mark them.
+
 ncaa.com box scores don't carry a player id (the `id` is the jersey number), so
 players are identified by team + name.
 

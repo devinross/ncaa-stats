@@ -5,6 +5,7 @@ import TeamBadge, { teamInk } from "./TeamBadge.jsx";
 import { Section, Go, SortTable, Tile, Tiles, Pills, dash, one, pct, shortDate, ordinal } from "./ui.jsx";
 import { RosterTable, abbrYear } from "./TeamView.jsx";
 import { PlayerShots } from "./ShotCharts.jsx";
+import { PlayerFloor } from "./FloorCharts.jsx";
 
 // ---------------------------------------------------------------------------
 // The Players tab: a roster rail on the left, the selected player on the
@@ -44,6 +45,7 @@ export default function PlayerView({ G, team, league, bundle, slug, pathFor, onG
       </aside>
       <main style={{ paddingLeft: 28, paddingTop: 26, minWidth: 0 }}>
         <Player key={player.slug} player={player} team={team} roster={roster} games={games} />
+        <PlayerFloor player={player} rotation={bundle.rotation} onOff={bundle.onOff} women={G && G.key === "women"} />
         <PlayerShots
           player={player}
           shots={bundle.shots}

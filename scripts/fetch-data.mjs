@@ -25,7 +25,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readGame, slimPbp, ZONES, RIM_KINDS } from "./pbp.mjs";
+import { readGame, readStints, hasScores, slimPbp, ZONES, RIM_KINDS } from "./pbp.mjs";
 import { LEAGUE, GENDERS, GENDER_KEYS, seasonWindow, emojiFor, seasonLabel } from "../src/league.js";
 import { slugify, rosterSlugs } from "../src/routes.js";
 
@@ -363,8 +363,9 @@ async function run(genderKey) {
   for (const g of finals) {
     if (!boxes.has(g.id)) continue;
     const cached = await readJson(path.join(cacheDir, "pbp", `${g.id}.json`));
-    if (cached && cached.periods) pbps.set(g.id, cached.periods);
-    else if (!cached || g.date >= addDays(today, -7)) pbpTodo.push(g);
+    // Older caches kept no running score, which on/off needs: fetch those again.
+    if (cached && cached.periods && hasScores(cached.periods)) pbps.set(g.id, cached.periods);
+    else if (!cached || cached.periods || g.date >= addDays(today, -7)) pbpTodo.push(g);
   }
   let pbpFetched = 0;
   const pbpWorker = async () => {
@@ -563,6 +564,111 @@ async function run(genderKey) {
     shotGp.set(t.id, pgp);
   }
 
+  // Rotations and on/off, from who was on the floor (see readStints).
+  const fmt = genderKey === "men" ? { periods: 2, periodSecs: 1200 } : { periods: 4, periodSecs: 600 };
+  const REG_MIN = (fmt.periods * fmt.periodSecs) / 60;
+  const stintCache = new Map();
+  const stintsOf = (id) => {
+    if (!stintCache.has(id)) stintCache.set(id, pbps.has(id) && boxes.has(id) ? readStints(pbps.get(id), boxes.get(id), fmt) : null);
+    return stintCache.get(id);
+  };
+  const possOf = (x) => x.fga - x.oreb + x.tov + 0.475 * x.fta;
+  const floorBy = new Map();
+  for (const t of teams) {
+    const P = new Map(); // name -> { gp, sec, pf, pa, poss, grid: seconds per regulation minute }
+    const T = { sec: 0, pf: 0, pa: 0, poss: 0 };
+    let games = 0;
+    for (const g of teamGames.get(t.id)) {
+      const r = g.t && g.o ? stintsOf(g.id) : null;
+      const mine = r && r.teams[t.id];
+      if (!mine) continue;
+      games++;
+      const secs = mine.stints.reduce((a, st) => Math.max(a, st[1]), 0);
+      const rate = secs ? (possOf(g.t) + possOf(g.o)) / 2 / secs : 0; // possessions per second, this game
+      const played = new Set();
+      for (const [a, b, five, pf, pa] of mine.stints) {
+        const dur = b - a;
+        T.sec += dur; T.pf += pf; T.pa += pa; T.poss += dur * rate;
+        for (const n of five) {
+          let e = P.get(n);
+          if (!e) P.set(n, (e = { gp: 0, sec: 0, pf: 0, pa: 0, poss: 0, grid: new Array(REG_MIN).fill(0) }));
+          if (dur > 0) played.add(n);
+          e.sec += dur; e.pf += pf; e.pa += pa; e.poss += dur * rate;
+          // Spread the stint over the regulation minutes it covers.
+          for (let m = Math.floor(a / 60); m < Math.min(REG_MIN, Math.ceil(b / 60)); m++) {
+            e.grid[m] += Math.max(0, Math.min(b, (m + 1) * 60) - Math.max(a, m * 60));
+          }
+        }
+      }
+      for (const n of played) P.get(n).gp++;
+      // Shifts: unbroken runs on the floor. A run starting at 0 is a start.
+      const runs = new Map(); // name -> [[from, to], …]
+      for (const [a, b, five] of mine.stints) {
+        if (b <= a) continue;
+        for (const n of five) {
+          const list = runs.get(n) || [];
+          const lastRun = list[list.length - 1];
+          if (lastRun && lastRun[1] === a) lastRun[1] = b;
+          else list.push([a, b]);
+          runs.set(n, list);
+        }
+      }
+      for (const [n, list] of runs) {
+        const e = P.get(n);
+        e.shifts = (e.shifts || 0) + list.length;
+        if (list[0][0] === 0) e.starts = (e.starts || 0) + 1;
+        else {
+          e.firstInSum = (e.firstInSum || 0) + list[0][0];
+          e.benchGames = (e.benchGames || 0) + 1;
+        }
+      }
+    }
+    const per100 = (pts, poss) => (poss > 0 ? r1((pts / poss) * 100) : null);
+    const players = [...P.entries()].filter(([, e]) => e.gp > 0).map(([name, e]) => ({ name, ...e }));
+    const rotation = games
+      ? {
+          games,
+          scheduled: teamGames.get(t.id).filter((g) => g.t).length,
+          players: players
+            .map((e) => ({
+              name: e.name,
+              gp: e.gp,
+              starts: e.starts || 0,
+              mpg: r1(e.sec / 60 / e.gp),
+              shifts: r1((e.shifts || 0) / e.gp),
+              avgShift: e.shifts ? r1(e.sec / 60 / e.shifts) : null,
+              firstIn: e.benchGames ? r1(e.firstInSum / 60 / e.benchGames) : null,
+              plus: r1((e.pf - e.pa) / e.gp),
+              mins: e.grid.map((s) => Math.round((s / 60 / e.gp) * 100)),
+            }))
+            .sort((a, b) => b.mpg - a.mpg),
+        }
+      : null;
+    const onOff = games
+      ? players
+          .map((e) => {
+            const offOn = per100(e.pf, e.poss), defOn = per100(e.pa, e.poss);
+            const offOff = per100(T.pf - e.pf, T.poss - e.poss), defOff = per100(T.pa - e.pa, T.poss - e.poss);
+            const ok = offOn != null && offOff != null;
+            return {
+              name: e.name,
+              gp: e.gp,
+              minOn: Math.round(e.sec / 60),
+              minOff: Math.round((T.sec - e.sec) / 60),
+              offOn, defOn, offOff, defOff,
+              netOn: ok ? r1(offOn - defOn) : null,
+              netOff: ok ? r1(offOff - defOff) : null,
+              offDiff: ok ? r1(offOn - offOff) : null,
+              defDiff: ok ? r1(defOn - defOff) : null,
+              netDiff: ok ? r1(offOn - defOn - (offOff - defOff)) : null,
+              plusMinus: e.pf - e.pa,
+            };
+          })
+          .sort((a, b) => b.minOn - a.minOn)
+      : null;
+    floorBy.set(t.id, { rotation, onOff, onOffGames: games });
+  }
+
   // D1 ranks for every rated number (1 = best).
   const RANKED = {
     adjEM: "high", adjO: "high", adjD: "low", adjT: "high", sos: "high", ncSos: "high",
@@ -702,6 +808,7 @@ async function run(genderKey) {
       games: list.map(({ players, ...g }) => g),
       roster: rosters.get(t.id),
       ...shotsBy.get(t.id),
+      ...floorBy.get(t.id),
       upcoming: games
         .filter((g) => g.state !== "final" && (g.home.seo === t.id || g.away.seo === t.id))
         .slice(0, 5)

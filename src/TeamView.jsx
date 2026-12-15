@@ -3,6 +3,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, Refere
 import { C, FONT_DISPLAY } from "./palette";
 import TeamBadge, { teamInk } from "./TeamBadge.jsx";
 import { TeamShots, AssistNetwork } from "./ShotCharts.jsx";
+import { RotationChart, OnOffChart } from "./FloorCharts.jsx";
 import { Section, Go, SortTable, Tile, Tiles, RankChip, dash, one, pct, signed, shortDate, ordinal } from "./ui.jsx";
 
 // ---------------------------------------------------------------------------
@@ -16,6 +17,10 @@ export default function TeamView({ G, team, league, bundle, pathFor, onGo }) {
   const of = league.teams.filter((t) => t.adjEM != null).length;
   const r = team.ranks || {};
   const playerHref = (p) => pathFor({ team, player: p.slug });
+  const playerHrefByName = (name) => {
+    const p = roster.find((x) => x.name === name);
+    return p ? playerHref(p) : pathFor({ team });
+  };
   const ink = teamInk(team);
 
   return (
@@ -45,6 +50,8 @@ export default function TeamView({ G, team, league, bundle, pathFor, onGo }) {
 
       <TeamShots team={team} shots={bundle.shots} avg={league.shotAvg} />
       <AssistNetwork assists={bundle.assists} roster={roster} team={team} women={G.key === "women"} />
+      <OnOffChart onOff={bundle.onOff} games={bundle.onOffGames || 0} scheduled={bundle.rotation ? bundle.rotation.scheduled : 0} playerHref={playerHrefByName} onGo={onGo} />
+      <RotationChart rotation={bundle.rotation} women={G.key === "women"} playerHref={playerHrefByName} onGo={onGo} />
 
       {upcoming.length > 0 && <Upcoming upcoming={upcoming} byId={byId} pathFor={pathFor} onGo={onGo} />}
 
