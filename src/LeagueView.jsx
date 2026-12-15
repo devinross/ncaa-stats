@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
-  ScatterChart, Scatter, XAxis, YAxis, ZAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer, Cell,
+  ScatterChart, Scatter, XAxis, YAxis, ZAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer,
 } from "recharts";
 import { C, FONT_DISPLAY } from "./palette";
 import TeamBadge, { teamInk } from "./TeamBadge.jsx";
@@ -275,6 +275,38 @@ function RatingsTip({ active, payload }) {
   );
 }
 
+// A highlighted team on the scatter: its color disc with the school logo on it
+// (mascot emoji when there's no logo or it fails to load), like TeamBadge.
+const LOGO_R = 13;
+
+function LogoDot({ cx, cy, payload: t }) {
+  const [broken, setBroken] = useState(false);
+  if (cx == null || cy == null || !t) return null;
+  const logo = t.logo && !broken;
+  const s = LOGO_R * 2 * 0.68;
+  return (
+    <g style={{ cursor: "pointer" }}>
+      <circle cx={cx} cy={cy} r={LOGO_R} fill={teamInk(t)} stroke="#fff" strokeWidth={1.5} />
+      {logo ? (
+        <image
+          href={`/logos/${t.id}.svg`}
+          x={cx - s / 2}
+          y={cy - s / 2}
+          width={s}
+          height={s}
+          preserveAspectRatio="xMidYMid meet"
+          onError={() => setBroken(true)}
+          style={{ filter: "drop-shadow(0 0 0.6px #fff) drop-shadow(0 0 0.6px #fff)", pointerEvents: "none" }}
+        />
+      ) : (
+        <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central" fontSize={LOGO_R * 1.1} style={{ pointerEvents: "none" }}>
+          {t.emoji || "🏀"}
+        </text>
+      )}
+    </g>
+  );
+}
+
 function RatingsChart({ teams, teamHref, onGo, G }) {
   const [conf, setConf] = useState("");
   const confs = useMemo(() => [...new Set(teams.map((t) => t.conf).filter(Boolean))].sort(), [teams]);
@@ -318,11 +350,7 @@ function RatingsChart({ teams, teamHref, onGo, G }) {
             <ReferenceLine y={avgD} stroke={C.SEPARATOR} strokeDasharray="4 4" />
             <Tooltip content={<RatingsTip />} cursor={false} />
             <Scatter data={back} fill={C.CHART_BASELINE} fillOpacity={0.55} onClick={(d) => onGo(teamHref(d.payload || d))} style={{ cursor: "pointer" }} />
-            <Scatter data={front} onClick={(d) => onGo(teamHref(d.payload || d))} style={{ cursor: "pointer" }} isAnimationActive={false}>
-              {front.map((t) => (
-                <Cell key={t.id} fill={teamInk(t)} stroke="#fff" strokeWidth={1} />
-              ))}
-            </Scatter>
+            <Scatter data={front} shape={(p) => <LogoDot {...p} />} onClick={(d) => onGo(teamHref(d.payload || d))} style={{ cursor: "pointer" }} isAnimationActive={false} />
           </ScatterChart>
         </ResponsiveContainer>
       </div>
@@ -332,7 +360,7 @@ function RatingsChart({ teams, teamHref, onGo, G }) {
           .sort((a, b) => b.adjEM - a.adjEM)
           .map((t) => (
             <Go key={t.id} href={teamHref(t)} onGo={onGo} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-              <span style={{ width: 8, height: 8, borderRadius: 99, background: teamInk(t), display: "inline-block" }} />
+              <TeamBadge team={t} size={18} />
               {t.name}
             </Go>
           ))}
