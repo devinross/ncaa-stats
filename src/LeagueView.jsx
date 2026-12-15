@@ -63,14 +63,14 @@ function GameCard({ game, byId, teamHref, onGo }) {
     const t = byId.get(s.seo);
     const lost = winner && winner !== key;
     const name = (
-      <div style={{ fontFamily: FONT_DISPLAY, fontSize: 12, lineHeight: 1.2, color: C.MUTE, display: "grid", gap: 1, textAlign: align, minWidth: 0 }}>
+      <div style={{ fontFamily: FONT_DISPLAY, fontSize: 15, lineHeight: 1.25, color: C.MUTE, display: "grid", gap: 2, textAlign: align, minWidth: 0 }}>
         <div style={{ ...clip, color: C.TXT }}>
-          {s.rank ? <span style={{ color: C.MUTE, fontSize: 10 }}>{s.rank} </span> : null}
+          {s.rank ? <span style={{ color: C.MUTE, fontSize: 12 }}>{s.rank} </span> : null}
           {s.short}
         </div>
-        <div style={{ ...clip, fontSize: 11 }}>{s.record || (t ? "" : "Non-D1")}</div>
+        <div style={{ ...clip, fontSize: 12 }}>{s.record || (t ? "" : "Non-D1")}</div>
         {played && (
-          <div style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 500, lineHeight: 1.1, color: lost ? C.MUTE : C.TXT, marginTop: 2 }}>{s.score}</div>
+          <div style={{ fontFamily: FONT_DISPLAY, fontSize: 34, fontWeight: 500, lineHeight: 1.1, color: lost ? C.MUTE : C.TXT, marginTop: 4 }}>{s.score}</div>
         )}
       </div>
     );
@@ -84,16 +84,16 @@ function GameCard({ game, byId, teamHref, onGo }) {
   };
 
   return (
-    <div style={{ background: C.PANEL, border: `1px solid ${C.LINE}`, borderRadius: 20, padding: "14px 16px 12px", minWidth: 0 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto minmax(0,1fr)", alignItems: played ? "end" : "center", gap: 6 }}>
+    <div style={{ background: C.PANEL, border: `1px solid ${C.LINE}`, borderRadius: 24, padding: "18px 20px 16px", minWidth: 0 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto minmax(0,1fr)", alignItems: played ? "end" : "center", gap: 10 }}>
         {side("away", "left")}
         <div style={{ display: "flex", paddingBottom: 2 }}>
-          <TeamBadge team={byId.get(game.away.seo)} size={34} style={{ zIndex: 1 }} />
-          <TeamBadge team={byId.get(game.home.seo)} size={34} style={{ marginLeft: -10 }} />
+          <TeamBadge team={byId.get(game.away.seo)} size={48} style={{ zIndex: 1 }} />
+          <TeamBadge team={byId.get(game.home.seo)} size={48} style={{ marginLeft: -12 }} />
         </div>
         {side("home", "right")}
       </div>
-      <div style={{ textAlign: "center", marginTop: 8, fontSize: 11, fontWeight: 500, color: C.MUTE }}>
+      <div style={{ textAlign: "center", marginTop: 12, fontSize: 13, fontWeight: 500, color: C.MUTE }}>
         <div style={{ fontFamily: FONT_DISPLAY, color: live ? C.LOSS_FG : played ? C.MUTE : C.BRAND }}>{status}</div>
         {game.network && <div>{game.network}</div>}
       </div>
@@ -157,7 +157,7 @@ function Scoreboard({ games, byId, teamHref, onGo }) {
         />
       </div>
       {shown.length ? (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 330px), 1fr))", gap: 16 }}>
           {shown.map((g) => (
             <GameCard key={g.id} game={g} byId={byId} teamHref={teamHref} onGo={onGo} />
           ))}
