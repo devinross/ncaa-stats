@@ -64,7 +64,7 @@ function GameCard({ game, byId, teamHref, onGo }) {
     const lost = winner && winner !== key;
     const name = (
       <div style={{ fontFamily: FONT_DISPLAY, fontSize: 15, lineHeight: 1.25, color: C.MUTE, display: "grid", gap: 2, textAlign: align, minWidth: 0 }}>
-        <div style={{ ...clip, color: C.TXT }}>
+        <div style={{ color: C.TXT, whiteSpace: "normal", overflowWrap: "break-word", textWrap: "balance" }}>
           {s.rank ? <span style={{ color: C.MUTE, fontSize: 12 }}>{s.rank} </span> : null}
           {s.short}
         </div>
