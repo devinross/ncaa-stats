@@ -3,7 +3,7 @@ import {
   ScatterChart, Scatter, XAxis, YAxis, ZAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer,
 } from "recharts";
 import { C, FONT_DISPLAY } from "./palette";
-import TeamBadge, { teamInk } from "./TeamBadge.jsx";
+import TeamBadge, { teamInk, teamWash } from "./TeamBadge.jsx";
 import { Section, Go, SortTable, Pills, Picker, dash, one, pct, signed, shortName } from "./ui.jsx";
 
 // ---------------------------------------------------------------------------
@@ -283,10 +283,20 @@ function LogoDot({ cx, cy, payload: t }) {
   const [broken, setBroken] = useState(false);
   if (cx == null || cy == null || !t) return null;
   const logo = t.logo && !broken;
-  const s = LOGO_R * 2 * 0.68;
+  const s = LOGO_R * 2 * 0.64;
+  const [top, bottom] = teamWash(t);
+  const grad = `logo-dot-${t.id}`;
   return (
     <g style={{ cursor: "pointer" }}>
-      <circle cx={cx} cy={cy} r={LOGO_R} fill={teamInk(t)} stroke="#fff" strokeWidth={1.5} />
+      <defs>
+        <linearGradient id={grad} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={top} />
+          <stop offset="1" stopColor={bottom} />
+        </linearGradient>
+      </defs>
+      {/* white under the translucent wash, as the badge sits on a white page */}
+      <circle cx={cx} cy={cy} r={LOGO_R} fill="#fff" stroke="#fff" strokeWidth={1.5} />
+      <circle cx={cx} cy={cy} r={LOGO_R} fill={`url(#${grad})`} />
       {logo ? (
         <image
           href={`/logos/${t.id}.svg`}

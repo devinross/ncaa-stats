@@ -10,9 +10,15 @@ const OPACITY = 0.72;
 const SATURATION = 1.35;
 const MIN_BRIGHTNESS = 0.55;
 
-export function teamGradient(team) {
+/** The badge's top and bottom color stops, for drawing the disc in SVG. */
+export function teamWash(team) {
   const base = (team && team.color) || C.BRAND;
-  return `linear-gradient(180deg, ${wash(base, 1)}, ${wash(base, 0.55)})`;
+  return [wash(base, 1), wash(base, 0.55)];
+}
+
+export function teamGradient(team) {
+  const [top, bottom] = teamWash(team);
+  return `linear-gradient(180deg, ${top}, ${bottom})`;
 }
 
 /** The team's color as a readable accent on white (chart bars, rules). */
