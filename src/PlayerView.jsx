@@ -4,13 +4,14 @@ import { C, FONT_DISPLAY } from "./palette";
 import TeamBadge, { teamInk } from "./TeamBadge.jsx";
 import { Section, Go, SortTable, Tile, Tiles, Pills, dash, one, pct, shortDate, ordinal } from "./ui.jsx";
 import { RosterTable, abbrYear } from "./TeamView.jsx";
+import { PlayerShots } from "./ShotCharts.jsx";
 
 // ---------------------------------------------------------------------------
 // The Players tab: a roster rail on the left, the selected player on the
 // right — season line, game-by-game chart, shooting, and the full game log.
 // ---------------------------------------------------------------------------
 
-export default function PlayerView({ team, bundle, slug, pathFor, onGo }) {
+export default function PlayerView({ G, team, league, bundle, slug, pathFor, onGo }) {
   const { roster = [], games = [] } = bundle;
   const player = roster.find((p) => p.slug === slug) || roster[0];
   const href = (p) => pathFor({ team, player: p.slug });
@@ -43,6 +44,18 @@ export default function PlayerView({ team, bundle, slug, pathFor, onGo }) {
       </aside>
       <main style={{ paddingLeft: 28, paddingTop: 26, minWidth: 0 }}>
         <Player key={player.slug} player={player} team={team} roster={roster} games={games} />
+        <PlayerShots
+          player={player}
+          shots={bundle.shots}
+          assists={bundle.assists}
+          avg={league && league.shotAvg}
+          women={G && G.key === "women"}
+          playerHref={(name) => {
+            const p = roster.find((x) => x.name === name);
+            return p ? href(p) : href(player);
+          }}
+          onGo={onGo}
+        />
         <Section title={`${team.name} roster`} hint="per game">
           <RosterTable roster={roster} playerHref={href} onGo={onGo} selected={player.slug} />
         </Section>

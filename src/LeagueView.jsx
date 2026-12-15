@@ -44,7 +44,7 @@ export default function LeagueView({ G, league, pathFor, onGo }) {
         <Leaders leaders={league.leaders} byId={byId} playerHref={playerHref} onGo={onGo} />
       </div>
       <RatingsChart teams={rated} onGo={onGo} teamHref={teamHref} G={G} />
-      <PowerTable teams={league.teams} teamHref={teamHref} onGo={onGo} />
+      <PowerTable teams={league.teams} shotAvg={league.shotAvg} teamHref={teamHref} onGo={onGo} />
       <Conferences standings={league.standings} byId={byId} teamHref={teamHref} onGo={onGo} />
     </main>
   );
@@ -339,18 +339,42 @@ function TeamCell({ t, teamHref, onGo }) {
   );
 }
 
-function PowerTable({ teams, teamHref, onGo }) {
+// Green when a percentage beats the D1 average by a point or more, red when it
+// trails by as much.
+const vsAvg = (a, b) => (a == null || b == null ? undefined : a - b >= 0.01 ? "#1F8A3B" : b - a >= 0.01 ? C.LOSS_FG : undefined);
+
+function PowerTable({ teams, shotAvg, teamHref, onGo }) {
+  const [view, setView] = useState("ratings");
+  const zonePct = (k) => (shotAvg && shotAvg[k] && shotAvg[k][1] ? shotAvg[k][0] / shotAvg[k][1] : null);
+  const avgRim = zonePct("rim"), avgMid = zonePct("mid"), avgThree = zonePct("three");
   const [query, setQuery] = useState("");
   const [conf, setConf] = useState("");
   const confs = useMemo(() => [...new Set(teams.map((t) => t.conf).filter(Boolean))].sort(), [teams]);
   const rows = teams.filter(
     (t) => (!conf || t.conf === conf) && (!query || `${t.name} ${t.mascot} ${t.full}`.toLowerCase().includes(query.toLowerCase()))
   );
-  const columns = [
+  const lead = [
     { key: "name", label: "Team", align: "left", sticky: true, best: "alpha", value: (t) => t.name, cell: (t) => <TeamCell t={t} teamHref={teamHref} onGo={onGo} /> },
     { key: "conf", label: "Conf", align: "left", best: "alpha", value: (t) => t.conf, cell: (t) => <span style={{ fontSize: 12, color: C.MUTE }}>{t.conf}</span> },
     { key: "w", label: "W-L", best: "high", value: (t) => (t.w + t.l ? t.w / (t.w + t.l) : 0), cell: (t) => `${t.w}-${t.l}`, weight: 600 },
     { key: "adjEM", label: "ADJ EM", title: "Adjusted efficiency margin: expected point margin per 100 possessions vs an average D1 team on a neutral floor", best: "high", cell: (t) => signed(t.adjEM), color: (t) => (t.adjEM == null ? C.MUTE : t.adjEM >= 0 ? "#1F8A3B" : C.LOSS_FG), weight: 600 },
+  ];
+  // Shot profile, from play-by-play: where a team's shots come from (shares of
+  // field goal attempts, summing to 100%) and how well it finishes there, then
+  // the same for what its defense allows.
+  const shotColumns = [
+    { key: "rimShare", label: "RIM %FGA", title: "Share of field goal attempts at the rim: layups, dunks, tip-ins, hooks", best: "high", cell: (t) => pct(t.rimShare) },
+    { key: "rimPct", label: "RIM FG%", title: "Field goal % at the rim", best: "high", cell: (t) => pct(t.rimPct), color: (t) => vsAvg(t.rimPct, avgRim) },
+    { key: "midShare", label: "MID %FGA", title: "Share of field goal attempts that are two-point jumpers", best: "high", cell: (t) => pct(t.midShare) },
+    { key: "midPct", label: "MID FG%", title: "Field goal % on two-point jumpers", best: "high", cell: (t) => pct(t.midPct), color: (t) => vsAvg(t.midPct, avgMid) },
+    { key: "threeShare", label: "3PT %FGA", title: "Share of field goal attempts that are threes", best: "high", cell: (t) => pct(t.threeShare) },
+    { key: "fg3Pct", label: "3P%", best: "high", cell: (t) => pct(t.fg3Pct), color: (t) => vsAvg(t.fg3Pct, avgThree) },
+    { key: "oRimShare", label: "OPP RIM %FGA", title: "Share of opponents' attempts at the rim (lower is better)", best: "low", cell: (t) => pct(t.oRimShare) },
+    { key: "oRimPct", label: "OPP RIM FG%", title: "Opponents' field goal % at the rim (lower is better)", best: "low", cell: (t) => pct(t.oRimPct), color: (t) => vsAvg(avgRim, t.oRimPct) },
+    { key: "oThreeShare", label: "OPP 3PT %FGA", title: "Share of opponents' attempts that are threes", best: "low", cell: (t) => pct(t.oThreeShare) },
+  ];
+  const columns = view === "shots" ? [...lead, ...shotColumns] : [
+    ...lead,
     { key: "adjO", label: "ADJ O", title: "Adjusted offense: points per 100 possessions vs an average D1 defense", best: "high", cell: (t) => one(t.adjO) },
     { key: "adjD", label: "ADJ D", title: "Adjusted defense: points allowed per 100 possessions vs an average D1 offense", best: "low", cell: (t) => one(t.adjD) },
     { key: "adjT", label: "ADJ T", title: "Adjusted tempo: possessions per 40 minutes vs an average D1 opponent", best: "high", cell: (t) => one(t.adjT) },
@@ -364,8 +388,14 @@ function PowerTable({ teams, teamHref, onGo }) {
     { key: "streak", label: "STRK", best: "high", cell: (t) => (!t.streak ? dash : `${t.streak > 0 ? "W" : "L"}${Math.abs(t.streak)}`), color: (t) => (t.streak > 0 ? "#1F8A3B" : t.streak < 0 ? C.LOSS_FG : C.MUTE) },
   ];
   return (
-    <Section title="Every team" hint="sort by any column · ratings per 100 possessions, adjusted for opponent and venue">
+    <Section
+      title="Every team"
+      hint={view === "shots" ? "sort by any column · shot profile from play-by-play, shares of field goal attempts" : "sort by any column · ratings per 100 possessions, adjusted for opponent and venue"}
+    >
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+        {shotAvg && (
+          <Pills options={[{ key: "ratings", label: "Ratings" }, { key: "shots", label: "Shot profile" }]} value={view} onChange={setView} />
+        )}
         <input
           type="search"
           value={query}
@@ -383,7 +413,7 @@ function PowerTable({ teams, teamHref, onGo }) {
           ))}
         </Picker>
       </div>
-      <SortTable columns={columns} rows={rows} initialSort="adjEM" rowKey={(t) => t.id} limit={query || conf ? null : 25} minWidth={980} numbered />
+      <SortTable key={view} columns={columns} rows={rows} initialSort="adjEM" rowKey={(t) => t.id} limit={query || conf ? null : 25} minWidth={980} numbered />
     </Section>
   );
 }

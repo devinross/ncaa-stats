@@ -25,6 +25,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readGame, slimPbp, ZONES, RIM_KINDS } from "./pbp.mjs";
 import { LEAGUE, GENDERS, GENDER_KEYS, seasonWindow, emojiFor, seasonLabel } from "../src/league.js";
 import { slugify, rosterSlugs } from "../src/routes.js";
 
@@ -353,6 +354,37 @@ async function run(genderKey) {
   missing = finals.length - boxes.size;
   console.log(`   box scores: ${boxes.size} (${fetched} fetched, ${missing} unavailable)`);
 
+  // 4b. Play-by-play for every game with a box score: the source of shot types,
+  //     shot zones and the assist network (see scripts/pbp.mjs). Cached slim,
+  //     like box scores. A game ncaa.com has no play-by-play for is noted as
+  //     such and asked again for a week, in case it's posted late.
+  const pbps = new Map();
+  const pbpTodo = [];
+  for (const g of finals) {
+    if (!boxes.has(g.id)) continue;
+    const cached = await readJson(path.join(cacheDir, "pbp", `${g.id}.json`));
+    if (cached && cached.periods) pbps.set(g.id, cached.periods);
+    else if (!cached || g.date >= addDays(today, -7)) pbpTodo.push(g);
+  }
+  let pbpFetched = 0;
+  const pbpWorker = async () => {
+    while (pbpTodo.length) {
+      const g = pbpTodo.shift();
+      try {
+        const raw = await api(`/game/${g.id}/play-by-play`, { allow404: true });
+        const periods = raw && raw.periods && raw.periods.length ? slimPbp(raw) : null;
+        await writeJson(path.join(cacheDir, "pbp", `${g.id}.json`), periods ? { periods } : { empty: true });
+        if (periods) pbps.set(g.id, periods);
+      } catch (e) {
+        console.warn(`   ! play-by-play ${g.id}: ${e.message}`);
+      }
+      pbpFetched++;
+      if (pbpFetched % 100 === 0) console.log(`   …${pbpFetched} play-by-plays fetched, ${pbpTodo.length} to go`);
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, pbpWorker));
+  console.log(`   play-by-play: ${pbps.size} games (${pbpFetched} fetched)`);
+
   // 5. Teams. D1 is whoever the standings list; anyone else is an opponent only.
   //    Identity, colors and mascots come from the box scores.
   const info = new Map(); // seo -> identity
@@ -454,6 +486,78 @@ async function run(genderKey) {
   // Schedule-adjusted ratings (KenPom-style), written onto each team.
   adjustRatings(teams, teamGames);
 
+  // Shot zones, shot types and assists from play-by-play.
+  const readCache = new Map();
+  const readOf = (id) => {
+    if (!readCache.has(id)) readCache.set(id, pbps.has(id) && boxes.has(id) ? readGame(pbps.get(id), boxes.get(id)) : null);
+    return readCache.get(id);
+  };
+  const shotsBy = new Map();
+  const leagueShots = blankShots();
+  for (const t of teams) {
+    const S = { games: 0, defGames: 0, of: teamGames.get(t.id).filter((g) => g.t).length, off: blankShots(), def: blankShots(), players: {} };
+    const A = { games: 0, links: new Map() };
+    for (const g of teamGames.get(t.id)) {
+      const r = readOf(g.id);
+      if (!r) continue;
+      const mine = r.teams[t.id];
+      const theirs = r.teams[g.opp];
+      if (mine) {
+        S.games++;
+        for (const [name, p] of Object.entries(mine.players)) {
+          addShots(S.off, p);
+          addShots((S.players[name] = S.players[name] || blankShots()), p);
+        }
+        if (mine.links) {
+          A.games++;
+          for (const [from, to, three] of mine.links) {
+            const k = `${from}\u0000${to}`;
+            const l = A.links.get(k) || [from, to, 0, 0];
+            l[three ? 3 : 2]++;
+            A.links.set(k, l);
+          }
+        }
+      }
+      if (theirs) {
+        S.defGames++;
+        for (const p of Object.values(theirs.players)) addShots(S.def, p);
+      }
+    }
+    for (const z of [...ZONES, ...RIM_KINDS]) {
+      leagueShots[z][0] += S.off[z][0];
+      leagueShots[z][1] += S.off[z][1];
+    }
+    // Shares and percentages onto the team, for the league table and ranks.
+    const att = (x) => ZONES.reduce((a, z) => a + x[z][1], 0);
+    const oA = att(S.off), dA = att(S.def);
+    if (S.games && oA) {
+      t.rimShare = r3(S.off.rim[1] / oA);
+      t.rimPct = S.off.rim[1] ? r3(S.off.rim[0] / S.off.rim[1]) : null;
+      t.midShare = r3(S.off.mid[1] / oA);
+      t.midPct = S.off.mid[1] ? r3(S.off.mid[0] / S.off.mid[1]) : null;
+      t.threeShare = r3(S.off.three[1] / oA);
+    }
+    if (S.defGames && dA) {
+      t.oRimShare = r3(S.def.rim[1] / dA);
+      t.oRimPct = S.def.rim[1] ? r3(S.def.rim[0] / S.def.rim[1]) : null;
+      t.oMidShare = r3(S.def.mid[1] / dA);
+      t.oThreeShare = r3(S.def.three[1] / dA);
+    }
+    const web = A.games
+      ? (() => {
+          const links = [...A.links.values()];
+          const given = new Map();
+          for (const [from, , two, three] of links) given.set(from, (given.get(from) || 0) + two + three);
+          const names = new Set(links.flatMap(([f, to]) => [f, to]));
+          return {
+            players: [...names].map((n) => [n, n, given.get(n) || 0]).sort((a, b) => b[2] - a[2]),
+            links,
+          };
+        })()
+      : null;
+    shotsBy.set(t.id, { shots: S, assists: { games: A.games, scheduled: S.of, web } });
+  }
+
   // D1 ranks for every rated number (1 = best).
   const RANKED = {
     adjEM: "high", adjO: "high", adjD: "low", adjT: "high", sos: "high", ncSos: "high",
@@ -461,6 +565,7 @@ async function run(genderKey) {
     efg: "high", tovPct: "low", orbPct: "high", ftr: "high",
     oEfg: "low", oTovPct: "high", drbPct: "high", oFtr: "low",
     fg3Pct: "high", fg3Rate: "high", ftPct: "high", rpg: "high", apg: "high", spg: "high", bpg: "high",
+    rimShare: "high", rimPct: "high", midShare: "high", midPct: "high", threeShare: "high", oRimShare: "low", oRimPct: "low", oMidShare: "high", oThreeShare: "low",
   };
   const rated = teams.filter((t) => t.gp > 0);
   for (const [k, best] of Object.entries(RANKED)) {
@@ -559,6 +664,7 @@ async function run(genderKey) {
       totals: { tot: t.tot || null, oppTot: t.oppTot || null, boxGames: t.boxGames || 0 },
       games: list.map(({ players, ...g }) => g),
       roster: rosters.get(t.id),
+      ...shotsBy.get(t.id),
       upcoming: games
         .filter((g) => g.state !== "final" && (g.home.seo === t.id || g.away.seo === t.id))
         .slice(0, 5)
@@ -572,7 +678,8 @@ async function run(genderKey) {
   }
   teams.sort((a, b) => a.name.localeCompare(b.name));
   await writeJson(path.join(dir, "league.json"), {
-    meta: { season, gender: genderKey, generatedAt, games: boxes.size, final: !isCurrent },
+    meta: { season, gender: genderKey, generatedAt, games: boxes.size, pbpGames: pbps.size, final: !isCurrent },
+    shotAvg: leagueShots,
     teams,
     standings,
     ap,
@@ -762,6 +869,18 @@ function aggregate(list) {
 }
 
 /** Every player who appeared for a team: season line, per-game line, game log. */
+// [made, attempted] per zone and rim kind.
+function blankShots() {
+  return Object.fromEntries([...ZONES, ...RIM_KINDS].map((z) => [z, [0, 0]]));
+}
+function addShots(into, p) {
+  for (const z of [...ZONES, ...RIM_KINDS]) {
+    if (!p[z]) continue;
+    into[z][0] += p[z][0];
+    into[z][1] += p[z][1];
+  }
+}
+
 function buildRoster(list, agg) {
   const by = new Map();
   list.forEach((g, gi) => {

@@ -28,6 +28,7 @@ reads those.
 | `/rankings/<sport>/d1/associated-press` | AP Top 25 |
 | `/scoreboard/<sport>/d1/YYYY/MM/DD/all-conf` | every game, every day of the season |
 | `/game/<id>/boxscore` | team and player stats for each finished game |
+| `/game/<id>/play-by-play` | shot types, shot zones and the assist network |
 
 Everything else — possessions, offensive/defensive/net rating, pace, the four
 factors, true shooting, usage, D1 ranks, leaders — is computed in
@@ -46,6 +47,21 @@ ratings don't swing on a couple of blowouts. Differences from KenPom: no
 preseason ratings, no recency weighting, and ncaa.com doesn't mark neutral
 sites, so those count as home games for the listed home team. The raw,
 unadjusted net rating is still shown alongside.
+
+### Shot profiles and the assist network
+
+These come from play-by-play, parsed in `scripts/pbp.mjs`. ncaa.com describes
+every shot in words but gives no court coordinates, so there's no shot chart of
+dots: shots are placed in three zones by kind — **at the rim** (layups, dunks,
+tip-ins, hooks), **mid-range** (other twos) and **three**.
+
+The feed comes in two formats. Men's games name each shot's value and kind and
+the assister ("makes two point layup (X assists)"). Women's games name only the
+kind ("Jumper MISSED by …") and no assists, so a women's jumper is split into
+two or three using the player's 3PA/3PM from the box score, and there's no
+women's assist network. Every team-game is checked against its box score
+(attempts, makes, threes, assists within 2) and left out if it doesn't match;
+each chart says how many games it covers.
 
 ncaa.com box scores don't carry a player id (the `id` is the jersey number), so
 players are identified by team + name.
