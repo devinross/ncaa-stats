@@ -75,6 +75,14 @@ from each game's pace, since the feed doesn't mark them. Lineups come from the
 same stints: every five-man unit's minutes and net rating, the team's 20
 most-used fives with 5+ minutes kept in its file.
 
+### Prerendering
+
+`npm run build` runs `scripts/prerender.mjs` after Vite: one HTML file per
+league, team and player page, each with its own title, description, canonical
+and JSON-LD (from `src/pageMeta.js`, which the app also uses on client-side
+navigation) and a plain-HTML summary of the page's numbers that React replaces
+on mount. Same approach as the NBA site, without per-page share images.
+
 ### Sitemap
 
 `npm run build` runs `scripts/sitemap.mjs` after Vite. `dist/sitemap.xml` is a

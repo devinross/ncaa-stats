@@ -3,6 +3,7 @@ import { C, FONT_DISPLAY } from "./palette";
 import { SITE, NAV_LINKS, appStoreLink } from "./config.js";
 import { GENDERS, LEAGUE, seasonLabel } from "./league.js";
 import { parsePath, buildPath } from "./routes.js";
+import { pageMeta, applyHead } from "./pageMeta.js";
 import { loadIndex, loadLeague, loadTeam, useAsync } from "./api.js";
 import BrandMark from "./BrandMark.jsx";
 import TeamBadge from "./TeamBadge.jsx";
@@ -419,17 +420,19 @@ export default function App() {
 
   const updated = league && league.meta.generatedAt ? fmtUpdated(league.meta.generatedAt) : null;
 
+  // Same title, description and canonical the prerendered page was built with.
   useEffect(() => {
-    const bits = [];
-    if (team) {
-      const roster = (teamState.data && teamState.data.roster) || [];
-      const p = route.playerSlug && roster.find((x) => x.slug === route.playerSlug);
-      if (p) bits.push(p.name);
-      bits.push(`${team.name} ${team.mascot}`.trim());
-    }
-    bits.push(`${G.label} College Basketball Stats`);
-    document.title = `${bits.join(" — ")} | Highlight Factory`;
-  }, [team, route.playerSlug, G, teamState.data]);
+    const roster = (team && teamState.data && teamState.data.roster) || [];
+    const player = route.playerSlug ? roster.find((x) => x.slug === route.playerSlug) || null : null;
+    applyHead(pageMeta({
+      gender: route.gender,
+      season: route.season,
+      archive: Number(route.season) !== Number(currentSeason),
+      team,
+      player,
+      path: pathname,
+    }));
+  }, [team, route.playerSlug, route.gender, route.season, currentSeason, pathname, teamState.data]);
 
   const pathFor = (over = {}) => buildPath({ gender: route.gender, season: route.season, currentSeason, ...over });
   const seasons = seasonsFor(route.gender);
