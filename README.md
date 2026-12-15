@@ -77,9 +77,11 @@ most-used fives with 5+ minutes kept in its file.
 
 ### Sitemap
 
-`npm run build` runs `scripts/sitemap.mjs` after Vite, which writes
-`dist/sitemap.xml` (league, team and player pages for every season in
-`public/data`) and a `dist/robots.txt` pointing at it.
+`npm run build` runs `scripts/sitemap.mjs` after Vite. `dist/sitemap.xml` is a
+sitemap index pointing at `sitemap-pages.xml` (home and league pages) and one
+teams file and one players file per league and season
+(`sitemap-men-2026-players.xml`), so Search Console reports indexing per group
+and no file nears the 50,000-URL limit. It also writes `dist/robots.txt`.
 
 ncaa.com box scores don't carry a player id (the `id` is the jersey number), so
 players are identified by team + name.
