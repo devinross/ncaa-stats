@@ -5,3 +5,5 @@ dist
 .DS_Store
 /.claude
 data-cache
+.vercel
+.env*
