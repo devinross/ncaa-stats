@@ -61,7 +61,7 @@ function Logo({ onGo }) {
       aria-label={`${SITE.name}, powered by ${SITE.parentName}`}
     >
       <BrandMark size={30} />
-      <span style={{ display: "grid", gap: 1 }}>
+      <span className="brand-text" style={{ display: "grid", gap: 1 }}>
         <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 600, fontSize: 18, letterSpacing: "-0.01em", lineHeight: 1.1 }}>{SITE.name}</span>
         <span
           className="brand-sub"
@@ -133,7 +133,7 @@ function SiteHeader({ gender, onGo, currentSeason }) {
       }}
     >
       <div className="hf-container" style={{ height: 64, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
+        <div className="header-left" style={{ display: "flex", alignItems: "center", gap: 22, minWidth: 0 }}>
           <Logo onGo={onGo} />
           <GenderSwitch gender={gender} onGo={onGo} currentSeason={currentSeason} />
         </div>

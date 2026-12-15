@@ -304,3 +304,21 @@ button {
     transition: none;
   }
 }
+
+/* The header carries the logo, the Men's / Women's switch and the menu button
+   on one 64px row. On a phone there isn't room for the wordmark as well, so it
+   steps down: first the "powered by" line goes, then the words, leaving the
+   mark. */
+@media (max-width: 820px) {
+  .header-left {
+    gap: 14px !important;
+  }
+  .brand-text .brand-sub {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .brand-text {
+    display: none !important;
+  }
+}
