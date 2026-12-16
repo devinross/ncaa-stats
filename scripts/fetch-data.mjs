@@ -736,7 +736,25 @@ async function run(genderKey) {
     roster.forEach((p, i) => (p.slug = slugs[i]));
   }
 
-  // Leaders.
+  // Leaders. Each board keeps, best first, every row that makes the top 10 of
+  // D1, of its conference or of the AP Top 25, so the page can narrow a board
+  // to a conference or the poll and still show ten. The first ten rows are
+  // still the D1 top 10.
+  const teamById = new Map(teams.map((t) => [t.id, t]));
+  const topTen = (sorted) => {
+    const seen = new Map();
+    const take = (k) => {
+      const n = seen.get(k) || 0;
+      seen.set(k, n + 1);
+      return n < 10;
+    };
+    return sorted.filter((r, i) => {
+      const t = teamById.get(r.team);
+      const inConf = t && t.conf ? take(`conf:${t.conf}`) : false;
+      const inAp = t && t.ap ? take("ap") : false;
+      return i < 10 || inConf || inAp;
+    });
+  };
   const pool = [];
   for (const t of teams) {
     for (const p of rosters.get(t.id)) {
@@ -755,11 +773,12 @@ async function run(genderKey) {
   const leaders = leaderCats.map(([key, label, val]) => ({
     key,
     label,
-    rows: pool
-      .map(({ p, t }) => ({ name: p.name, slug: p.slug, team: t.id, value: val(p) }))
-      .filter((r) => r.value != null)
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 10),
+    rows: topTen(
+      pool
+        .map(({ p, t }) => ({ name: p.name, slug: p.slug, team: t.id, value: val(p) }))
+        .filter((r) => r.value != null)
+        .sort((a, b) => b.value - a.value),
+    ),
   }));
 
   // Shot profile leaders, from play-by-play. Same pool as the leaders above,
@@ -784,12 +803,12 @@ async function run(genderKey) {
       key,
       label,
       pct: isPct,
-      rows: shotPool
-        .map((x) => ({ name: x.p.name, slug: x.p.slug, team: x.t.id, value: val(x), detail: detail(x) }))
-        .filter((r) => r.value != null)
-        .sort((a, b) => b.value - a.value)
-        .slice(0, 10)
-        .map((r) => ({ ...r, value: isPct ? r3(r.value) : r1(r.value) })),
+      rows: topTen(
+        shotPool
+          .map((x) => ({ name: x.p.name, slug: x.p.slug, team: x.t.id, value: val(x), detail: detail(x) }))
+          .filter((r) => r.value != null)
+          .sort((a, b) => b.value - a.value),
+      ).map((r) => ({ ...r, value: isPct ? r3(r.value) : r1(r.value) })),
     }))
     // A kind the feed hardly records for this league (dunks, in women's games) isn't a leaderboard.
     .filter((c) => c.rows.length && c.rows[0].value >= (c.pct ? 0 : 0.3));

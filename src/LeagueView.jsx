@@ -39,10 +39,12 @@ export default function LeagueView({ G, league, pathFor, onGo }) {
   return (
     <main className="hf-container" style={{ paddingTop: 26 }}>
       <Scoreboard games={league.scoreboard} byId={byId} teamHref={teamHref} onGo={onGo} />
-      <div className="split-2" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.25fr)", gap: 28, alignItems: "start" }}>
-        <TopTwentyFive ap={league.ap} byId={byId} teamHref={teamHref} onGo={onGo} />
+      <TopTwentyFive ap={league.ap} byId={byId} games={league.scoreboard} teamHref={teamHref} onGo={onGo} />
+      <div className="split-2" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 28, alignItems: "start" }}>
         <div>
           <Leaders leaders={league.leaders} byId={byId} playerHref={playerHref} onGo={onGo} />
+        </div>
+        <div>
           <Leaders
             title="Shot profile leaders"
             hint="from play-by-play · per game covered · min. 70% of team games"
@@ -182,52 +184,119 @@ function Scoreboard({ games, byId, teamHref, onGo }) {
 
 // ----- AP Top 25 --------------------------------------------------------------
 
-function TopTwentyFive({ ap, byId, teamHref, onGo }) {
-  if (!ap || !ap.length) return null;
+// One row per ranked team: the poll (points, first-place votes, movement), then
+// how the team actually rates (adjusted ratings with D1 ranks, schedule), its
+// form and its next game on the scoreboard. Sortable, so the poll can be
+// re-ordered by what the numbers say.
+function TopTwentyFive({ ap, byId, games, teamHref, onGo }) {
+  const next = useMemo(() => {
+    const out = new Map();
+    const upcoming = (games || []).filter((g) => g.state === "pre").sort((a, b) => (a.tip || Infinity) - (b.tip || Infinity));
+    for (const g of upcoming) {
+      for (const [me, opp, home] of [[g.home, g.away, true], [g.away, g.home, false]]) {
+        if (!out.has(me.seo)) out.set(me.seo, { opp, home, date: g.date });
+      }
+    }
+    return out;
+  }, [games]);
+  const rows = (ap || [])
+    .map((r) => {
+      const t = r.id && byId.get(r.id);
+      return t ? { ...t, poll: r, move: Number(r.prev) ? Number(r.prev) - r.rank : null } : null;
+    })
+    .filter(Boolean);
+  if (!rows.length) return null;
+  const rk = (t, k) => (t.ranks && t.ranks[k] ? <span style={{ color: C.MUTE, fontSize: 11, marginLeft: 5 }}>#{t.ranks[k]}</span> : null);
+  const columns = [
+    {
+      key: "rank", label: "AP", align: "left", best: "low", value: (t) => t.poll.rank, weight: 700,
+      cell: (t) => (
+        <span style={{ fontFamily: FONT_DISPLAY, whiteSpace: "nowrap" }}>
+          {t.poll.rank}
+          {t.move ? <span style={{ fontSize: 11, fontWeight: 400, color: t.move > 0 ? "#1F8A3B" : C.LOSS_FG, marginLeft: 6 }}>{t.move > 0 ? `▲${t.move}` : `▼${-t.move}`}</span> : null}
+          {!Number(t.poll.prev) ? <span style={{ fontSize: 11, fontWeight: 400, color: C.BRAND, marginLeft: 6 }}>new</span> : null}
+        </span>
+      ),
+    },
+    {
+      key: "name", label: "Team", align: "left", sticky: true, best: "alpha", value: (t) => t.name,
+      cell: (t) => (
+        <Go href={teamHref(t)} onGo={onGo} style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 600, whiteSpace: "nowrap" }}>
+          <TeamBadge team={t} size={22} />
+          {t.name}
+          {t.poll.firstPlace ? <span style={{ color: C.MUTE, fontWeight: 400, fontSize: 11 }}>({t.poll.firstPlace})</span> : null}
+        </Go>
+      ),
+    },
+    { key: "pts", label: "PTS", title: "Poll points (first-place votes in brackets by the team)", best: "high", value: (t) => t.poll.points, cell: (t) => (t.poll.points != null ? t.poll.points.toLocaleString() : dash) },
+    { key: "conf", label: "Conf", align: "left", best: "alpha", value: (t) => t.conf, cell: (t) => <span style={{ fontSize: 12, color: C.MUTE, whiteSpace: "nowrap" }}>{t.conf}</span> },
+    { key: "w", label: "W-L", best: "high", value: (t) => (t.w + t.l ? t.w / (t.w + t.l) : 0), cell: (t) => `${t.w}-${t.l}`, weight: 600 },
+    { key: "cw", label: "CONF", best: "high", value: (t) => (t.cw + t.cl ? t.cw / (t.cw + t.cl) : null), cell: (t) => (t.cw == null ? dash : `${t.cw}-${t.cl}`) },
+    { key: "adjEM", label: "ADJ EM", title: "Adjusted efficiency margin, with its D1 rank", best: "high", weight: 600, cell: (t) => <span style={{ whiteSpace: "nowrap" }}><span style={{ color: t.adjEM >= 0 ? "#1F8A3B" : C.LOSS_FG }}>{signed(t.adjEM)}</span>{rk(t, "adjEM")}</span> },
+    { key: "adjO", label: "ADJ O", title: "Adjusted offense, points per 100 possessions, with its D1 rank", best: "high", cell: (t) => <span style={{ whiteSpace: "nowrap" }}>{one(t.adjO)}{rk(t, "adjO")}</span> },
+    { key: "adjD", label: "ADJ D", title: "Adjusted defense, points allowed per 100 possessions, with its D1 rank", best: "low", cell: (t) => <span style={{ whiteSpace: "nowrap" }}>{one(t.adjD)}{rk(t, "adjD")}</span> },
+    { key: "adjT", label: "TEMPO", title: "Adjusted possessions per 40 minutes", best: "high", cell: (t) => one(t.adjT) },
+    { key: "sos", label: "SOS", title: "Strength of schedule, with its D1 rank", best: "high", cell: (t) => <span style={{ whiteSpace: "nowrap" }}>{signed(t.sos)}{rk(t, "sos")}</span> },
+    { key: "l10", label: "L10", best: "high", value: (t) => t.l10w, cell: (t) => `${t.l10w}-${t.l10l}` },
+    { key: "streak", label: "STRK", best: "high", cell: (t) => (!t.streak ? dash : `${t.streak > 0 ? "W" : "L"}${Math.abs(t.streak)}`), color: (t) => (t.streak > 0 ? "#1F8A3B" : t.streak < 0 ? C.LOSS_FG : C.MUTE) },
+    {
+      key: "next", label: "Next", align: "left", sortable: false,
+      cell: (t) => {
+        const n = next.get(t.id);
+        if (!n) return dash;
+        const o = byId.get(n.opp.seo);
+        return (
+          <span style={{ whiteSpace: "nowrap", fontSize: 12 }}>
+            <span style={{ color: C.MUTE }}>{["Today", "Tomorrow"].includes(dayLabel(n.date)) ? dayLabel(n.date) : dayDate(n.date).toLocaleDateString(undefined, { weekday: "short" })} {n.home ? "vs" : "@"} </span>
+            {n.opp.rank ? <span style={{ color: C.MUTE, fontSize: 11 }}>{n.opp.rank} </span> : null}
+            <Go href={o ? teamHref(o) : null} onGo={onGo} style={{ fontWeight: 600 }}>{o ? o.name : n.opp.short}</Go>
+          </span>
+        );
+      },
+    },
+  ];
   return (
-    <Section title="AP Top 25" hint="poll votes · record · D1 rank (adjusted)">
-      <div style={{ display: "grid" }}>
-        {ap.map((row) => {
-          const t = row.id && byId.get(row.id);
-          const prev = Number(row.prev);
-          const move = prev ? prev - row.rank : null;
-          return (
-            <div key={row.rank + row.name} style={{ display: "grid", gridTemplateColumns: "26px 30px minmax(0,1fr) auto auto", alignItems: "center", gap: 10, padding: "6px 0", borderBottom: `1px solid ${C.LINE}` }}>
-              <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 14 }}>{row.rank}</span>
-              <TeamBadge team={t} size={26} />
-              <Go href={t ? teamHref(t) : null} onGo={onGo} style={{ ...clip, fontSize: 14, fontWeight: 600 }}>
-                {row.name}
-                {row.firstPlace ? <span style={{ color: C.MUTE, fontWeight: 400, fontSize: 12 }}> ({row.firstPlace})</span> : null}
-              </Go>
-              <span style={{ fontFamily: FONT_DISPLAY, fontSize: 12, color: C.MUTE }}>
-                {row.record}
-                {move ? <span style={{ color: move > 0 ? "#1F8A3B" : C.LOSS_FG, marginLeft: 6 }}>{move > 0 ? `▲${move}` : `▼${-move}`}</span> : null}
-                {!prev ? <span style={{ color: C.BRAND, marginLeft: 6 }}>new</span> : null}
-              </span>
-              <span style={{ fontFamily: FONT_DISPLAY, fontSize: 12, width: 34, textAlign: "right" }}>{t && t.ranks && t.ranks.adjEM ? `#${t.ranks.adjEM}` : dash}</span>
-            </div>
-          );
-        })}
-      </div>
+    <Section title="AP Top 25" hint="sort by any column · D1 ranks beside the adjusted ratings · next game on the scoreboard">
+      <SortTable columns={columns} rows={rows} initialSort="rank" initialDir="asc" rowKey={(t) => t.id} minWidth={1040} />
     </Section>
   );
 }
 
 // ----- leaders ----------------------------------------------------------------
 
+// Each board's rows hold the top 10 of D1, of every conference and of the AP
+// Top 25 (see fetch-data), so narrowing to one of those still leaves ten.
 function Leaders({ leaders, byId, playerHref, onGo, title = "Leaders", hint = "per game · min. 70% of team games", initial = "pts" }) {
   const [cat, setCat] = useState(initial);
+  const [scope, setScope] = useState("");
+  const confs = useMemo(() => [...new Set([...byId.values()].map((t) => t.conf).filter(Boolean))].sort(), [byId]);
   if (!leaders || !leaders.length) return null;
   const active = leaders.find((l) => l.key === cat) || leaders[0];
   const isPct = active.pct || active.key === "ts";
-  const max = Math.max(...active.rows.map((r) => r.value), 0.0001);
+  const inScope = (r) => {
+    if (!scope) return true;
+    const t = byId.get(r.team);
+    return !!t && (scope === "ap" ? !!t.ap : t.conf === scope);
+  };
+  const rows = active.rows.filter(inScope).slice(0, 10);
+  const max = Math.max(...rows.map((r) => r.value), 0.0001);
   return (
     <Section title={title} hint={hint}>
-      <div style={{ marginBottom: 12 }}>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 10, marginBottom: 12 }}>
+        <Picker label="Show" display={scope === "ap" ? "AP Top 25" : scope || "All D1"} value={scope} onChange={setScope}>
+          <option value="">All D1</option>
+          <option value="ap">AP Top 25</option>
+          {confs.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </Picker>
         <Pills value={cat} onChange={setCat} options={leaders.map((l) => ({ key: l.key, label: l.label.replace("3-pointers made", "3PM").replace("True shooting %", "TS%") }))} />
       </div>
       <div style={{ display: "grid" }}>
-        {active.rows.map((r, i) => {
+        {!rows.length && <div style={{ fontSize: 13, color: C.MUTE, padding: "6px 0" }}>No qualifying players.</div>}
+        {rows.map((r, i) => {
           const t = byId.get(r.team);
           return (
             <div key={r.team + r.slug} style={{ display: "grid", gridTemplateColumns: "22px 26px minmax(0,1fr) minmax(60px, 0.8fr) 50px", alignItems: "center", gap: 10, padding: "6px 0", borderBottom: `1px solid ${C.LINE}` }}>
