@@ -34,7 +34,7 @@ import { GENDERS, seasonLabel } from "../src/league.js";
 import { buildPath } from "../src/routes.js";
 import { pageMeta, positionLabel, SITE_URL } from "../src/pageMeta.js";
 import { SITE } from "../src/config.js";
-import { PROSPECTS, findOnRoster } from "../src/prospects.js";
+import { PROSPECTS, findOnRoster, boardRows } from "../src/prospects.js";
 import { cardSpec, ogImageUrl } from "./og-spec.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -81,7 +81,7 @@ function ratingsTable(teams, title) {
       <tbody>${rows}</tbody></table>`;
 }
 
-function leagueShell() {
+function leagueShell(teamBundle) {
   const rated = league.teams.filter((t) => t.ranks && t.ranks.adjEM).sort((a, b) => a.ranks.adjEM - b.ranks.adjEM);
   const ap = (league.ap || []).filter((r) => r.id && byId.get(r.id));
   const apHtml = ap.length
@@ -121,23 +121,38 @@ function leagueShell() {
       </ul>
       <h2>Teams by conference</h2>
       ${confs}
+      ${!isArchive && PROSPECTS[gender] ? `<h2>${esc(PROSPECTS[gender].draft)} prospects</h2>${draftList(teamBundle)}` : ""}
       <p><a href="${buildPath({ gender: other.key, season, currentSeason })}">NCAA ${esc(other.long)} stats</a> · <a href="${SITE.parentUrl}">Highlight Factory</a>, the modern basketball film tool, powered with AI.</p>`;
 }
 
-function draftShell(teamBundle) {
+function draftList(teamBundle) {
   const board = PROSPECTS[gender];
-  const items = board.players.map((pr) => {
+  const item = (pr) => {
     const team = pr.team ? byId.get(pr.team) : null;
     const player = team ? findOnRoster(pr, teamBundle(team).roster) : null;
     const name = team && player && player.slug ? `<a href="${playerPath(team, player.slug)}">${esc(pr.name)}</a>` : esc(pr.name);
     const where = team ? `<a href="${teamPath(team)}">${esc(team.name)}</a>` : esc(pr.from || "outside Division I");
     const line = player ? ` — ${f1(player.pts)} points, ${f1(player.reb)} rebounds, ${f1(player.ast)} assists per game` : "";
-    return `<li>${name}, ${where}${line}. ${esc(pr.note || "")}</li>`;
+    const extra = [pr.to && `mock pick for the ${pr.to}`, pr.note].filter(Boolean).map(esc).join("; ");
+    return `<li>${name}, ${where}${line}${extra ? `. ${extra}` : ""}</li>`;
+  };
+  const rows = boardRows(board);
+  const groups = [...new Set(rows.map((r) => r.round))].map((round) => {
+    const list = rows.filter((r) => r.round === round);
+    return round === "watch"
+      ? `<h3>Also watching</h3><ul>${list.map(item).join("")}</ul>`
+      : `<h3>Round ${round}</h3><ol start="${list[0].pick}">${list.map(item).join("")}</ol>`;
   }).join("");
+  return `${groups}
+      <p>${esc(board.sourceNote)} Updated ${esc(humanDate(`${board.asOf}T12:00:00Z`))}.</p>`;
+}
+
+function draftShell(teamBundle) {
+  const board = PROSPECTS[gender];
   return `<h1>${esc(board.draft)} Prospects</h1>
       <p>${esc(board.blurb)}</p>
-      <ol>${items}</ol>
-      <p>Order compiled from ${board.sources.map(([l]) => esc(l)).join(", ")} as of ${esc(humanDate(`${board.asOf}T12:00:00Z`))}. <a href="${leaguePath()}">${esc(label())} stats</a></p>`;
+      ${draftList(teamBundle)}
+      <p><a href="${leaguePath()}">${esc(label())} stats</a></p>`;
 }
 
 function teamSummaryText(team, bundle) {
@@ -355,16 +370,16 @@ function renderSeason(g, year) {
   updatedISO = league.meta?.generatedAt || index.generatedAt || new Date().toISOString();
   updatedHuman = humanDate(updatedISO);
 
+  const teamBundle = (team) => {
+    const file = resolve(dir, "teams", `${team.id}.json`);
+    return existsSync(file) ? readJson(file) : { roster: [] };
+  };
   const lp = leaguePath();
-  writePage(lp, buildPage({ p: lp, shell: leagueShell(), ogImage: ogFor(lp) }));
+  writePage(lp, buildPage({ p: lp, shell: leagueShell(teamBundle), ogImage: ogFor(lp) }));
   // "/" is the men's league page; its canonical is "/" either way.
-  if (g === "men" && !isArchive) writePage("/", buildPage({ p: "/", shell: leagueShell(), ogImage: ogFor("/") }));
+  if (g === "men" && !isArchive) writePage("/", buildPage({ p: "/", shell: leagueShell(teamBundle), ogImage: ogFor("/") }));
 
   if (!isArchive && PROSPECTS[g]) {
-    const teamBundle = (team) => {
-      const file = resolve(dir, "teams", `${team.id}.json`);
-      return existsSync(file) ? readJson(file) : { roster: [] };
-    };
     const dp = buildPath({ gender, view: "draft" });
     writePage(dp, buildPage({ p: dp, view: "draft", shell: draftShell(teamBundle), ogImage: ogFor(lp) }));
   }

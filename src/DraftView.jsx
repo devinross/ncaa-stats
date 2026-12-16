@@ -1,27 +1,40 @@
-import React, { useEffect, useState } from "react";
-import { C, FONT_DISPLAY, BOX } from "./palette";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { C, FONT_DISPLAY } from "./palette";
 import { loadTeam } from "./api.js";
-import { PROSPECTS, findOnRoster } from "./prospects.js";
+import { PROSPECTS, findOnRoster, boardRows } from "./prospects.js";
 import TeamBadge from "./TeamBadge.jsx";
-import { Section, Go, one, pct, dash } from "./ui.jsx";
+import { Section, Go, SortTable, Pills, one, pct, dash } from "./ui.jsx";
 
-// The draft prospects page: the hand-kept watch list from prospects.js, each
-// player matched to this season's roster so their line is live and their name
-// links to their player page.
+// The draft board: the hand-kept mock from prospects.js, one round at a time.
+// Each college player is matched to this season's roster, so their line is
+// live and their name links to their player page.
 
 const fmtAsOf = (iso) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
-/** { [teamId]: bundle } for every team on the list, filled in as each loads. */
-function useBundles(gender, season, ids) {
+/** True once `ref` has come within a screen of the viewport (and stays true). */
+function useNearView(ref) {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near || !ref.current) return;
+    if (typeof IntersectionObserver === "undefined") return setNear(true);
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), { rootMargin: "100% 0px" });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [near, ref]);
+  return near;
+}
+
+/** { [teamId]: bundle } for the given teams, filled in as each loads. Loads are cached in api.js. */
+function useBundles(gender, season, ids, enabled) {
   const [bundles, setBundles] = useState({});
   const key = ids.join(",");
   useEffect(() => {
+    if (!enabled) return;
     let alive = true;
-    setBundles({});
     for (const id of ids) {
       loadTeam(gender, season, id).then(
-        (b) => alive && setBundles((m) => ({ ...m, [id]: b })),
+        (b) => alive && setBundles((m) => (m[id] ? m : { ...m, [id]: b })),
         () => alive && setBundles((m) => ({ ...m, [id]: { roster: [] } }))
       );
     }
@@ -29,98 +42,126 @@ function useBundles(gender, season, ids) {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gender, season, key]);
+  }, [gender, season, key, enabled]);
   return bundles;
 }
 
-function StatCell({ label, children }) {
-  return (
-    <div style={{ textAlign: "right", minWidth: 44 }}>
-      <div style={{ fontSize: 10, color: C.MUTE, letterSpacing: 1.2, textTransform: "uppercase", fontWeight: 600 }}>{label}</div>
-      <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 600, fontSize: 16, marginTop: 2 }}>{children}</div>
-    </div>
-  );
-}
-
-function ProspectRow({ rank, prospect, team, player, loading, pathFor, onGo }) {
-  const href = team && player && player.slug ? pathFor({ team, player: player.slug }) : null;
-  const teamHref = team ? pathFor({ team }) : null;
-  const meta = team
-    ? [team.name, player && player.pos, player && player.year].filter(Boolean)
-    : [prospect.from || "Outside Division I"];
-  return (
-    <li className="prospect-row" style={{ ...BOX, padding: "14px 18px", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-      <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 22, color: C.BRAND, width: 30, textAlign: "right" }}>{rank}</div>
-      <Go href={teamHref} onGo={onGo} title={team ? team.name : undefined}>
-        <TeamBadge team={team} size={42} />
-      </Go>
-      <div style={{ flex: "1 1 220px", minWidth: 0 }}>
-        <Go href={href} onGo={onGo} style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 16 }}>
-          {prospect.name}
-        </Go>
-        <div style={{ fontSize: 12, color: C.MUTE, marginTop: 2 }}>{meta.join(" · ")}</div>
-        {prospect.note && <div style={{ fontSize: 13, marginTop: 6 }}>{prospect.note}</div>}
-      </div>
-      {team && (
-        <div className="prospect-stats" style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-          {player ? (
-            <>
-              <StatCell label="GP">{player.gp ?? dash}</StatCell>
-              <StatCell label="PTS">{one(player.pts)}</StatCell>
-              <StatCell label="REB">{one(player.reb)}</StatCell>
-              <StatCell label="AST">{one(player.ast)}</StatCell>
-              <StatCell label="TS%">{pct(player.ts)}</StatCell>
-              <StatCell label="3P%">{pct(player.fg3Pct)}</StatCell>
-            </>
-          ) : (
-            <span style={{ fontSize: 12, color: C.MUTE }}>{loading ? "Loading stats…" : "Not on this season's roster"}</span>
-          )}
-        </div>
-      )}
-    </li>
-  );
-}
+const stat = (key, label, fmt, title) => ({
+  key,
+  label,
+  title,
+  best: "high",
+  value: (r) => (r.player ? r.player[key] : null),
+  cell: (r) => (r.player ? fmt(r.player[key]) : dash),
+});
 
 function Board({ G, league, season, pathFor, onGo }) {
   const board = PROSPECTS[G.key];
-  const byId = new Map(league.teams.map((t) => [t.id, t]));
-  const ids = [...new Set(board.players.map((p) => p.team).filter((id) => id && byId.has(id)))];
-  const bundles = useBundles(G.key, season, ids);
+  const ref = useRef(null);
+  const near = useNearView(ref);
+  const byId = useMemo(() => new Map(league.teams.map((t) => [t.id, t])), [league]);
+  const all = useMemo(() => boardRows(board), [board]);
+
+  const tabs = useMemo(() => {
+    const rounds = [...new Set(all.map((r) => r.round))];
+    return rounds.map((r) => ({ key: String(r), label: r === "watch" ? "Also watching" : `Round ${r}` }));
+  }, [all]);
+  const [tab, setTab] = useState(tabs[0].key);
+
+  const shown = all.filter((r) => String(r.round) === tab);
+  const ids = [...new Set(shown.map((r) => r.team).filter((id) => id && byId.has(id)))];
+  const bundles = useBundles(G.key, season, ids, near);
+
+  const rows = shown.map((r) => {
+    const team = r.team ? byId.get(r.team) || null : null;
+    const bundle = team ? bundles[team.id] : null;
+    return { ...r, teamObj: team, player: bundle ? findOnRoster(r, bundle.roster) : null, loading: !!team && !bundle };
+  });
+  const isWatch = tab === "watch";
+  const hasTo = rows.some((r) => r.to);
+
+  const columns = [
+    ...(isWatch
+      ? []
+      : [{ key: "pick", label: "PICK", align: "left", best: "low", weight: 700, cell: (r) => <span style={{ fontFamily: FONT_DISPLAY, color: C.BRAND }}>{r.pick}</span> }]),
+    {
+      key: "name",
+      label: "Player",
+      align: "left",
+      sticky: true,
+      best: "alpha",
+      value: (r) => r.name,
+      cell: (r) => {
+        const href = r.teamObj && r.player && r.player.slug ? pathFor({ team: r.teamObj, player: r.player.slug }) : null;
+        const sub = r.teamObj
+          ? [r.teamObj.name, r.player && r.player.pos, r.player && r.player.year].filter(Boolean).join(" · ")
+          : r.from || "Outside Division I";
+        return (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+            <TeamBadge team={r.teamObj} size={26} />
+            <span style={{ display: "grid", gap: 1, textAlign: "left" }}>
+              <Go href={href} onGo={onGo} style={{ fontWeight: 600 }}>
+                {r.name}
+              </Go>
+              <span style={{ fontSize: 11, color: C.MUTE, fontFamily: "inherit" }}>{sub}</span>
+            </span>
+          </span>
+        );
+      },
+    },
+    ...(hasTo && !isWatch
+      ? [{ key: "to", label: "MOCK TEAM", align: "left", best: "alpha", value: (r) => r.to || null, cell: (r) => <span style={{ fontSize: 12 }}>{r.to || dash}</span> }]
+      : []),
+    ...(isWatch
+      ? [{ key: "note", label: "Why", align: "left", sortable: false, cell: (r) => <span style={{ fontSize: 12, whiteSpace: "normal" }}>{r.note}</span> }]
+      : []),
+    stat("gp", "GP", (v) => v ?? dash, "Games played"),
+    stat("pts", "PTS", one, "Points per game"),
+    stat("reb", "REB", one, "Rebounds per game"),
+    stat("ast", "AST", one, "Assists per game"),
+    stat("ts", "TS%", (v) => pct(v), "True shooting percentage"),
+    stat("fg3Pct", "3P%", (v) => pct(v), "Three-point percentage"),
+  ];
+
   return (
-    <>
-      <p style={{ color: C.MUTE, fontSize: 14, maxWidth: 720, margin: "0 0 18px" }}>{board.blurb}</p>
-      <ol style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 10 }}>
-        {board.players.map((prospect, i) => {
-          const team = prospect.team ? byId.get(prospect.team) || null : null;
-          const bundle = team ? bundles[team.id] : null;
-          const player = bundle ? findOnRoster(prospect, bundle.roster) : null;
-          return (
-            <ProspectRow
-              key={prospect.name}
-              rank={i + 1}
-              prospect={prospect}
-              team={team}
-              player={player}
-              loading={!!team && !bundle}
-              pathFor={pathFor}
-              onGo={onGo}
-            />
-          );
-        })}
-      </ol>
-      <p style={{ fontSize: 12, color: C.MUTE, marginTop: 18 }}>
-        Order compiled from{" "}
+    <div ref={ref}>
+      <p style={{ color: C.MUTE, fontSize: 14, maxWidth: 760, margin: "0 0 14px" }}>{board.blurb}</p>
+      <div style={{ marginBottom: 12 }}>
+        <Pills options={tabs} value={tab} onChange={setTab} />
+      </div>
+      <SortTable
+        key={tab}
+        columns={columns}
+        rows={rows}
+        initialSort={isWatch ? null : "pick"}
+        initialDir="asc"
+        rowKey={(r) => r.name}
+        minWidth={isWatch ? 900 : 820}
+      />
+      <p style={{ fontSize: 12, color: C.MUTE, marginTop: 14, maxWidth: 760 }}>
+        {board.sourceNote} Sources:{" "}
         {board.sources.map(([label, url], i) => (
           <React.Fragment key={url}>
-            {i > 0 && (i === board.sources.length - 1 ? " and " : ", ")}
+            {i > 0 && ", "}
             <a href={url} target="_blank" rel="noopener noreferrer" style={{ color: C.BRAND }}>
               {label}
             </a>
           </React.Fragment>
-        ))}{" "}
-        boards as of {fmtAsOf(board.asOf)}. Stats are this season's per-game averages.
+        ))}
+        . Stats are this season's per-game averages. Players outside Division I have no stats here.
       </p>
-    </>
+    </div>
+  );
+}
+
+/** The board as a section at the foot of a league homepage. */
+export function DraftSection({ G, league, season, pathFor, onGo }) {
+  const board = PROSPECTS[G.key];
+  if (!board) return null;
+  return (
+    <Section id="draft-prospects" title={`${board.draft} prospects`} hint={`mock draft · updated ${fmtAsOf(board.asOf)}`}>
+      <Board G={G} league={league} season={season} pathFor={pathFor} onGo={onGo} />
+    </Section>
   );
 }
 
@@ -129,7 +170,7 @@ export default function DraftView({ G, league, season, pathFor, onGo }) {
   if (!board) return null;
   return (
     <div className="hf-container" style={{ paddingTop: 24 }}>
-      <Section title="Watch list" hint={`Updated ${fmtAsOf(board.asOf)}`}>
+      <Section title="Mock draft" hint={`Updated ${fmtAsOf(board.asOf)}`}>
         <Board G={G} league={league} season={season} pathFor={pathFor} onGo={onGo} />
       </Section>
     </div>

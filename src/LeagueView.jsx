@@ -30,7 +30,7 @@ function tipTime(tip) {
 }
 const clip = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 
-export default function LeagueView({ G, league, pathFor, onGo }) {
+export default function LeagueView({ G, league, pathFor, onGo, children }) {
   const byId = useMemo(() => new Map(league.teams.map((t) => [t.id, t])), [league]);
   const teamHref = (t) => (t && byId.has(t.id || t) ? pathFor({ team: byId.get(t.id || t) }) : null);
   const playerHref = (teamId, slug) => (byId.has(teamId) ? pathFor({ team: byId.get(teamId), player: slug }) : null);
@@ -59,6 +59,7 @@ export default function LeagueView({ G, league, pathFor, onGo }) {
       <RatingsChart teams={rated} onGo={onGo} teamHref={teamHref} G={G} />
       <PowerTable teams={league.teams} shotAvg={league.shotAvg} teamHref={teamHref} onGo={onGo} />
       <Conferences standings={league.standings} byId={byId} teamHref={teamHref} onGo={onGo} />
+      {children}
     </main>
   );
 }

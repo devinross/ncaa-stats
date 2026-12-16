@@ -10,7 +10,7 @@ import TeamBadge from "./TeamBadge.jsx";
 import LeagueView from "./LeagueView.jsx";
 import TeamView from "./TeamView.jsx";
 import PlayerView from "./PlayerView.jsx";
-import DraftView from "./DraftView.jsx";
+import DraftView, { DraftSection } from "./DraftView.jsx";
 import { PROSPECTS } from "./prospects.js";
 import { Picker } from "./ui.jsx";
 
@@ -202,7 +202,7 @@ function SeasonPicker({ season, seasons, onPick }) {
   );
 }
 
-function LeagueBar({ G, league, season, seasons, onPickSeason, draftHref, onGo }) {
+function LeagueBar({ G, league, season, seasons, onPickSeason }) {
   const games = league.meta.games;
   return (
     <div className="hf-container" style={{ paddingTop: 22, paddingBottom: 18, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 14 }}>
@@ -219,11 +219,6 @@ function LeagueBar({ G, league, season, seasons, onPickSeason, draftHref, onGo }
       </div>
       <div style={{ display: "flex", gap: 22, alignItems: "center", flexWrap: "wrap" }}>
         <SeasonPicker season={season} seasons={seasons} onPick={onPickSeason} />
-        {draftHref && (
-          <TabButton href={draftHref} onGo={onGo}>
-            Draft prospects
-          </TabButton>
-        )}
         <div style={{ display: "flex", gap: 22 }}>
           <Stat label="Teams">{league.teams.length}</Stat>
           <Stat label="Games">{games ? games.toLocaleString() : "—"}</Stat>
@@ -507,10 +502,12 @@ export default function App() {
           season={route.season}
           seasons={seasons}
           onPickSeason={(s) => navigate(buildPath({ gender: route.gender, season: s, currentSeason }))}
-          draftHref={PROSPECTS[route.gender] && Number(route.season) === Number(currentSeason) ? buildPath({ gender: route.gender, view: "draft" }) : null}
-          onGo={navigate}
         />
-        <LeagueView key={`${route.gender}:${route.season}`} G={G} league={league} pathFor={pathFor} onGo={navigate} />
+        <LeagueView key={`${route.gender}:${route.season}`} G={G} league={league} pathFor={pathFor} onGo={navigate}>
+          {Number(route.season) === Number(currentSeason) && (
+            <DraftSection G={G} league={league} season={route.season} pathFor={pathFor} onGo={navigate} />
+          )}
+        </LeagueView>
       </>
     );
   } else {
