@@ -34,11 +34,23 @@ export const canonicalPath = (path) => (path === "/men" ? "/" : path || "/");
  * finished season. Titles stay near 60 characters and descriptions near 155
  * so neither gets cut off in search results.
  */
-export function pageMeta({ gender = "men", season, archive = false, team, player, path = "/" }) {
+export function pageMeta({ gender = "men", season, archive = false, team, player, view, path = "/" }) {
   const G = GENDERS[gender] || GENDERS.men;
   const canonical = SITE_URL + canonicalPath(path);
   const yr = season ? `${seasonLabel(season)} ` : "";
   const wbb = gender === "women";
+
+  if (view === "draft") {
+    const draft = `${season ? Number(season) + 1 : ""} ${wbb ? "WNBA" : "NBA"} Draft`.trim();
+    return {
+      canonical,
+      title: `${draft} Prospects — College Stats | NCAA ${G.label} Basketball`,
+      description:
+        `The top ${draft} prospects and their ${yr}college stats: ` +
+        `points, rebounds, assists and shooting for every player on the watch list, updated nightly.`,
+      ogTitle: `${draft} prospects — ${yr}college stats`,
+    };
+  }
 
   if (player && team) {
     const role = positionLabel(player.pos);

@@ -43,6 +43,7 @@ for (const [gender, { seasons }] of Object.entries(index.genders)) {
     // The live men's league page is "/" (its canonical), already listed.
     const leagueUrl = buildPath({ gender, season, currentSeason });
     if (!(live && leagueUrl === "/men")) pages.urls.push([leagueUrl, lastmod, freq, live ? "0.9" : "0.6"]);
+    if (live) pages.urls.push([buildPath({ gender, view: "draft" }), lastmod, "weekly", "0.7"]);
 
     const teams = { name: `sitemap-${gender}-${season}-teams.xml`, urls: [] };
     const players = { name: `sitemap-${gender}-${season}-players.xml`, urls: [] };

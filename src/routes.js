@@ -7,6 +7,7 @@
 //   /men/team/duke/cooper-flagg         a player's Players tab
 //   /women/team/south-carolina          …and the same for women's
 //   /men/2025-26/team/duke              a past season, when it's been fetched
+//   /men/draft                          draft prospects (current season only)
 //
 // Imported by the browser app and scripts/fetch-data.mjs, so it stays free of
 // browser globals.
@@ -39,23 +40,25 @@ export function rosterSlugs(roster = []) {
   });
 }
 
-export function buildPath({ gender, season, currentSeason, team, player }) {
+export function buildPath({ gender, season, currentSeason, team, player, view }) {
+  if (view === "draft") return `/${gender}/draft`;
   const prefix = `/${gender}${Number(season) === Number(currentSeason) ? "" : `/${seasonLabel(season)}`}`;
   if (!team) return prefix;
   const base = `${prefix}/team/${teamSlug(team)}`;
   return player ? `${base}/${player}` : base;
 }
 
-/** pathname -> { gender, season, teamSlug, playerSlug }. Pure string work. */
+/** pathname -> { gender, season, view, teamSlug, playerSlug }. Pure string work. */
 export function parsePath(pathname, { seasonsFor = () => [], currentSeason } = {}) {
   const parts = String(pathname || "/").split("/").filter(Boolean);
   const gender = GENDERS[parts[0]] ? parts.shift() : "men";
+  if (parts[0] === "draft") return { gender, season: currentSeason, view: "draft", teamSlug: null, playerSlug: null };
   let season = currentSeason;
   const leading = parts.length ? parseSeasonLabel(parts[0]) : null;
   if (leading != null) {
     parts.shift();
     if (seasonsFor(gender).includes(leading)) season = leading;
   }
-  if (parts[0] !== "team" || !parts[1]) return { gender, season, teamSlug: null, playerSlug: null };
-  return { gender, season, teamSlug: parts[1], playerSlug: parts[2] || null };
+  if (parts[0] !== "team" || !parts[1]) return { gender, season, view: null, teamSlug: null, playerSlug: null };
+  return { gender, season, view: null, teamSlug: parts[1], playerSlug: parts[2] || null };
 }

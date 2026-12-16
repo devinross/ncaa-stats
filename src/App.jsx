@@ -10,6 +10,8 @@ import TeamBadge from "./TeamBadge.jsx";
 import LeagueView from "./LeagueView.jsx";
 import TeamView from "./TeamView.jsx";
 import PlayerView from "./PlayerView.jsx";
+import DraftView from "./DraftView.jsx";
+import { PROSPECTS } from "./prospects.js";
 import { Picker } from "./ui.jsx";
 
 // ---------------------------------------------------------------------------
@@ -75,13 +77,13 @@ function Logo({ onGo }) {
   );
 }
 
-/** Men's / Women's segmented switch. Keeps you on the league page of the other side. */
-function GenderSwitch({ gender, onGo, season, currentSeason }) {
+/** Men's / Women's segmented switch. Keeps you on the league (or draft) page of the other side. */
+function GenderSwitch({ gender, onGo, currentSeason, view }) {
   return (
     <div role="tablist" aria-label="League" style={{ display: "inline-flex", border: `1px solid ${C.LINE}`, borderRadius: 999, padding: 3, gap: 2 }}>
       {Object.values(GENDERS).map((g) => {
         const active = g.key === gender;
-        const href = buildPath({ gender: g.key, season: currentSeason, currentSeason });
+        const href = buildPath({ gender: g.key, season: currentSeason, currentSeason, view });
         return (
           <a
             key={g.key}
@@ -111,7 +113,7 @@ function GenderSwitch({ gender, onGo, season, currentSeason }) {
   );
 }
 
-function SiteHeader({ gender, onGo, currentSeason }) {
+function SiteHeader({ gender, onGo, currentSeason, view }) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -136,7 +138,7 @@ function SiteHeader({ gender, onGo, currentSeason }) {
       <div className="hf-container" style={{ height: 64, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
         <div className="header-left" style={{ display: "flex", alignItems: "center", gap: 22, minWidth: 0 }}>
           <Logo onGo={onGo} />
-          <GenderSwitch gender={gender} onGo={onGo} currentSeason={currentSeason} />
+          <GenderSwitch gender={gender} onGo={onGo} currentSeason={currentSeason} view={view} />
         </div>
         <nav style={{ display: "flex", alignItems: "center", gap: 26 }} className="hf-nav-desktop">
           {NAV_LINKS.map((l) => (
@@ -200,7 +202,7 @@ function SeasonPicker({ season, seasons, onPick }) {
   );
 }
 
-function LeagueBar({ G, league, season, seasons, onPickSeason }) {
+function LeagueBar({ G, league, season, seasons, onPickSeason, draftHref, onGo }) {
   const games = league.meta.games;
   return (
     <div className="hf-container" style={{ paddingTop: 22, paddingBottom: 18, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 14 }}>
@@ -217,11 +219,40 @@ function LeagueBar({ G, league, season, seasons, onPickSeason }) {
       </div>
       <div style={{ display: "flex", gap: 22, alignItems: "center", flexWrap: "wrap" }}>
         <SeasonPicker season={season} seasons={seasons} onPick={onPickSeason} />
+        {draftHref && (
+          <TabButton href={draftHref} onGo={onGo}>
+            Draft prospects
+          </TabButton>
+        )}
         <div style={{ display: "flex", gap: 22 }}>
           <Stat label="Teams">{league.teams.length}</Stat>
           <Stat label="Games">{games ? games.toLocaleString() : "—"}</Stat>
         </div>
       </div>
+    </div>
+  );
+}
+
+function DraftBar({ G, leagueHref, onGo }) {
+  const board = PROSPECTS[G.key];
+  return (
+    <div className="hf-container" style={{ paddingTop: 22, paddingBottom: 18, borderBottom: `1px solid ${C.LINE}` }}>
+      <a
+        className="hf-eyebrow"
+        href={leagueHref}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          e.preventDefault();
+          onGo(leagueHref);
+        }}
+        style={{ fontSize: 10, marginBottom: 8, display: "inline-block" }}
+      >
+        ‹ {G.long}
+      </a>
+      <h1 style={{ fontFamily: FONT_DISPLAY, fontWeight: 600, fontSize: 22, letterSpacing: "-0.02em", lineHeight: 1.1, margin: 0 }}>
+        {board.draft} Prospects
+      </h1>
+      <div style={{ fontSize: 12, color: C.MUTE, marginTop: 2 }}>The top {G.label.toLowerCase()} college players to watch, with this season's stats</div>
     </div>
   );
 }
@@ -379,6 +410,8 @@ function SiteFooter({ updated }) {
             links={[
               ["Men's basketball", "/men"],
               ["Women's basketball", "/women"],
+              ["NBA draft prospects", "/men/draft"],
+              ["WNBA draft prospects", "/women/draft"],
               ["Get the app", appStoreLink("footer")],
               ["Contact", `mailto:${SITE.contactEmail}`],
             ]}
@@ -430,9 +463,10 @@ export default function App() {
       archive: Number(route.season) !== Number(currentSeason),
       team,
       player,
+      view: route.view,
       path: pathname,
     }));
-  }, [team, route.playerSlug, route.gender, route.season, currentSeason, pathname, teamState.data]);
+  }, [team, route.playerSlug, route.view, route.gender, route.season, currentSeason, pathname, teamState.data]);
 
   const pathFor = (over = {}) => buildPath({ gender: route.gender, season: route.season, currentSeason, ...over });
   const seasons = seasonsFor(route.gender);
@@ -457,10 +491,25 @@ export default function App() {
         <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 600, fontSize: 20, color: C.BRAND }}>Loading {G.long}…</div>
       </Center>
     );
+  } else if (route.view === "draft" && PROSPECTS[route.gender]) {
+    body = (
+      <>
+        <DraftBar G={G} leagueHref={pathFor()} onGo={navigate} />
+        <DraftView key={route.gender} G={G} league={league} season={route.season} pathFor={pathFor} onGo={navigate} />
+      </>
+    );
   } else if (!team) {
     body = (
       <>
-        <LeagueBar G={G} league={league} season={route.season} seasons={seasons} onPickSeason={(s) => navigate(buildPath({ gender: route.gender, season: s, currentSeason }))} />
+        <LeagueBar
+          G={G}
+          league={league}
+          season={route.season}
+          seasons={seasons}
+          onPickSeason={(s) => navigate(buildPath({ gender: route.gender, season: s, currentSeason }))}
+          draftHref={PROSPECTS[route.gender] && Number(route.season) === Number(currentSeason) ? buildPath({ gender: route.gender, view: "draft" }) : null}
+          onGo={navigate}
+        />
         <LeagueView key={`${route.gender}:${route.season}`} G={G} league={league} pathFor={pathFor} onGo={navigate} />
       </>
     );
@@ -518,7 +567,7 @@ export default function App() {
 
   return (
     <div style={{ minHeight: "100vh", background: C.INK, color: C.TXT }}>
-      <SiteHeader gender={route.gender} onGo={navigate} currentSeason={currentSeason} />
+      <SiteHeader gender={route.gender} onGo={navigate} currentSeason={currentSeason} view={route.view} />
       {body}
       <SiteFooter updated={updated} />
     </div>

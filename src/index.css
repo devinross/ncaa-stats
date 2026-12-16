@@ -322,3 +322,21 @@ button {
     display: none !important;
   }
 }
+
+/* Draft prospects: on a phone, the stat line becomes one full-width row. */
+@media (max-width: 520px) {
+  .prospect-stats {
+    display: grid !important;
+    grid-template-columns: repeat(6, auto);
+    justify-content: space-between;
+    gap: 8px !important;
+    width: 100%;
+  }
+  .prospect-stats > div > div:last-child {
+    font-size: 14px !important;
+  }
+  .prospect-stats > div {
+    min-width: 0 !important;
+    text-align: left !important;
+  }
+}

@@ -34,6 +34,7 @@ import { GENDERS, seasonLabel } from "../src/league.js";
 import { buildPath } from "../src/routes.js";
 import { pageMeta, positionLabel, SITE_URL } from "../src/pageMeta.js";
 import { SITE } from "../src/config.js";
+import { PROSPECTS, findOnRoster } from "../src/prospects.js";
 import { cardSpec, ogImageUrl } from "./og-spec.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -121,6 +122,22 @@ function leagueShell() {
       <h2>Teams by conference</h2>
       ${confs}
       <p><a href="${buildPath({ gender: other.key, season, currentSeason })}">NCAA ${esc(other.long)} stats</a> · <a href="${SITE.parentUrl}">Highlight Factory</a>, the modern basketball film tool, powered with AI.</p>`;
+}
+
+function draftShell(teamBundle) {
+  const board = PROSPECTS[gender];
+  const items = board.players.map((pr) => {
+    const team = pr.team ? byId.get(pr.team) : null;
+    const player = team ? findOnRoster(pr, teamBundle(team).roster) : null;
+    const name = team && player && player.slug ? `<a href="${playerPath(team, player.slug)}">${esc(pr.name)}</a>` : esc(pr.name);
+    const where = team ? `<a href="${teamPath(team)}">${esc(team.name)}</a>` : esc(pr.from || "outside Division I");
+    const line = player ? ` — ${f1(player.pts)} points, ${f1(player.reb)} rebounds, ${f1(player.ast)} assists per game` : "";
+    return `<li>${name}, ${where}${line}. ${esc(pr.note || "")}</li>`;
+  }).join("");
+  return `<h1>${esc(board.draft)} Prospects</h1>
+      <p>${esc(board.blurb)}</p>
+      <ol>${items}</ol>
+      <p>Order compiled from ${board.sources.map(([l]) => esc(l)).join(", ")} as of ${esc(humanDate(`${board.asOf}T12:00:00Z`))}. <a href="${leaguePath()}">${esc(label())} stats</a></p>`;
 }
 
 function teamSummaryText(team, bundle) {
@@ -293,8 +310,8 @@ function replaceOnce(html, pattern, replacement, what) {
   return html.replace(pattern, () => replacement);
 }
 
-function buildPage({ p, team, player, shell, ogImage }) {
-  const meta = pageMeta({ gender, season, archive: isArchive, team, player, path: p });
+function buildPage({ p, team, player, view, shell, ogImage }) {
+  const meta = pageMeta({ gender, season, archive: isArchive, team, player, view, path: p });
   let html = template;
   html = replaceOnce(html, /<title>[\s\S]*?<\/title>/, `<title>${esc(meta.title)}</title>`, "<title>");
   html = replaceOnce(html, /<meta\s+name="description"[\s\S]*?\/>/, `<meta name="description" content="${esc(meta.description)}" />`, "description");
@@ -342,6 +359,15 @@ function renderSeason(g, year) {
   writePage(lp, buildPage({ p: lp, shell: leagueShell(), ogImage: ogFor(lp) }));
   // "/" is the men's league page; its canonical is "/" either way.
   if (g === "men" && !isArchive) writePage("/", buildPage({ p: "/", shell: leagueShell(), ogImage: ogFor("/") }));
+
+  if (!isArchive && PROSPECTS[g]) {
+    const teamBundle = (team) => {
+      const file = resolve(dir, "teams", `${team.id}.json`);
+      return existsSync(file) ? readJson(file) : { roster: [] };
+    };
+    const dp = buildPath({ gender, view: "draft" });
+    writePage(dp, buildPage({ p: dp, view: "draft", shell: draftShell(teamBundle), ogImage: ogFor(lp) }));
+  }
 
   for (const team of league.teams) {
     const file = resolve(dir, "teams", `${team.id}.json`);
